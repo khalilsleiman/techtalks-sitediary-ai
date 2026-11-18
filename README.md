@@ -1,186 +1,73 @@
 # SiteDiary AI — Defect Inspection & Reporting
 
-**TechTalks · November 2026 · Python Development**
+**TechTalks | November 2026 | Python Development Internship**
 
-SiteDiary AI helps construction teams record defects, attach photographs, assign contractors, review repair evidence, and export PDF reports. Engineers may optionally request AI-generated draft observations; engineers remain responsible for reviewing all suggestions, and the manual workflow works without AI.
+SiteDiary AI is a web-based construction defect inspection and reporting system designed to help engineers and contractors manage defects efficiently.
 
-## Team and development workflow
+The application enables authorized engineers to register construction defects, upload photographs, assign contractors, review repair evidence, track defect status, and generate PDF reports. Optional AI assistance provides draft observations and descriptions, while engineers retain full control over final decisions.
 
-- **Team lead:** Khalil Sleiman
-- **Developers:** Hadi Faraj, Asaad Nassar, Karim Kanaan
-- **Development style:** Feature-based. Each developer implements their feature end-to-end (UI, API, database, tests). See [feature ownership](docs/FEATURE_OWNERSHIP.md).
-- **Branch policy:** `main` is protected; create a feature branch, open a pull request, and request review before merging.
+The complete defect-management workflow remains functional without AI.
 
-## Stack
+---
 
-| Layer | Technology |
-| --- | --- |
-| UI | Next.js 16, React 19, TypeScript 5, Tailwind CSS 4 |
-| API | Python 3.12, FastAPI, Uvicorn |
-| Database | PostgreSQL 17, SQLAlchemy 2, Alembic, Psycopg 3 |
-| Sessions | PostgreSQL-backed server-side sessions, HTTP-only cookies, CSRF/origin protection (to be implemented) |
-| Media | Cloudflare R2 private bucket (integration to be implemented) |
-| AI | OpenAI API, initial model selection GPT-4.1 mini (optional; integration to be implemented) |
-| PDF | ReportLab (report implementation pending) |
-| Tests | pytest, HTTPX, Playwright, GitHub Actions |
-| Hosting | Vercel (UI), Render (API and PostgreSQL) |
+## 1. Project Team
 
-**Status:** This repository is a setup scaffold, **not** a completed application. Authentication, database migrations, authorization, upload controls, AI integration, reporting, and end-to-end tests still need to be implemented and reviewed.
+| Name | Role |
+|---|---|
+| Khalil Sleiman | Team Leader & Developer |
+| Hadi Faraj | Developer |
+| Asaad Nassar | Developer |
+| Karim Kanaan | Developer |
 
-## Prerequisites (each teammate)
+### Development Approach
 
-1. Git and GitHub access.
-2. Python **3.12** and pip.
-3. Node.js **22 LTS or later compatible with Next.js 16** and npm.
-4. PostgreSQL **17** (local installation or an approved shared development instance).
-5. A code editor (VS Code recommended).
+The team follows **feature-based development**.
 
-Check: `git --version`, `python --version` (Windows: `py -3.12 --version`), `node --version`, `npm --version`, `psql --version`.
+Each developer is responsible for implementing assigned features end to end, including:
 
-## 1. Clone the repository
+- Frontend interfaces
+- Backend APIs and business logic
+- Database integration
+- Testing and validation
+- Feature documentation
 
-```bash
-git clone <YOUR-GITHUB-REPOSITORY-URL>
-cd <YOUR-REPOSITORY-FOLDER>
-```
+All developers collaborate on shared components, integration, code reviews, and troubleshooting.
 
-Replace the placeholders with the actual GitHub URL and folder name.
+Feature ownership and responsibilities are documented in `docs/FEATURE_OWNERSHIP.md`.
 
-## 2. Set up the backend
+---
 
-From the repository root:
+## 2. Technology Stack
 
-**Windows PowerShell**
+| Component | Technology |
+|---|---|
+| Frontend | Next.js 16, React 19, TypeScript 5, Tailwind CSS 4 |
+| Backend | Python 3.12, FastAPI, Uvicorn |
+| Database | PostgreSQL 17 |
+| ORM | SQLAlchemy 2 |
+| Database migrations | Alembic |
+| Authentication | PostgreSQL-backed server-side sessions |
+| File storage | Cloudflare R2 |
+| AI integration | OpenAI API — GPT-4.1 mini |
+| PDF generation | ReportLab |
+| Backend testing | pytest, HTTPX |
+| Frontend testing | Playwright (planned) |
+| CI/CD | GitHub Actions |
+| Frontend hosting | Vercel |
+| Backend hosting | Render |
+| Database hosting | Render PostgreSQL |
 
-```powershell
-cd backend
-py -3.12 -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
-Copy-Item .env.example .env
-python -m uvicorn app.main:app --reload --port 8000
-```
+**Current status:** The repository contains the initialized Next.js frontend, FastAPI backend scaffold, dependency configuration, and setup automation. Authentication, database models, migrations, defect workflows, AI integration, and PDF reporting will be developed progressively.
 
-**macOS / Linux**
+---
 
-```bash
-cd backend
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
-cp .env.example .env
-python -m uvicorn app.main:app --reload --port 8000
-```
-
-Open `http://localhost:8000/health` (expected: `{"status":"ok"}`) and `http://localhost:8000/docs` for Swagger UI. Stop with Ctrl+C.
-
-Run tests from `backend/` with the virtual environment active:
-
-```bash
-python -m pytest -q
-```
-
-## 3. Set up the frontend
-
-The frontend is **not yet generated** in this starter bundle. To scaffold it once (ideally by the repository maintainer), from the repository root:
-
-```bash
-npx create-next-app@16 frontend-app --ts --tailwind --eslint --app --use-npm --no-src-dir
-```
-
-Then move the generated application's files into `frontend/` (including hidden config files) **without overwriting** `frontend/.env.example` or `frontend/README.md`. Remove the temporary `frontend-app/` folder once complete. Commit the generated `frontend/package.json` and `frontend/package-lock.json` to Git. Do not commit `node_modules/`.
-
-Every teammate then runs:
-
-```bash
-cd frontend
-npm ci
-```
-
-On first setup, if the lockfile has not yet been committed, the maintainer runs `npm install` to create it and commits it. After that, everyone uses `npm ci`.
-
-Copy `frontend/.env.example` to `frontend/.env.local` (PowerShell: `Copy-Item .env.example .env.local`; macOS/Linux: `cp .env.example .env.local`). Then:
-
-```bash
-npm run dev
-```
-
-Open `http://localhost:3000`.
-
-For browser tests, install Playwright after adding it as a development dependency to the generated frontend:
-
-```bash
-npm install -D @playwright/test
-npx playwright install
-```
-
-Commit the updated frontend package manifest and lockfile. Browser tests will be added as features are built.
-
-## 4. Configure PostgreSQL
-
-Create a local PostgreSQL role and database (run in `psql` as an administrator):
-
-```sql
-CREATE USER sitediary WITH PASSWORD 'change-me';
-CREATE DATABASE sitediary OWNER sitediary;
-```
-
-Set `DATABASE_URL` in `backend/.env` to match your local credentials. The database schema and Alembic migration files have **not** been created yet. Do not assume the app already connects to PostgreSQL; the current `/health` endpoint does not use the database.
-
-## 5. Environment variables and secrets
-
-- Copy `.env.example` files; never commit `.env` or `.env.local`.
-- `DATABASE_URL`: PostgreSQL connection string.
-- `SESSION_SECRET`: strong randomly generated secret for future session signing / security use.
-- `FRONTEND_ORIGIN`: permitted frontend origin for future CORS and CSRF configuration.
-- `R2_*`: Cloudflare R2 private-bucket credentials and name (only when integration is implemented).
-- `OPENAI_API_KEY`: backend-only key (only when AI integration is implemented).
-- `OPENAI_MODEL`: selected AI model; verify access, pricing, and image input compatibility before integration.
-- `NEXT_PUBLIC_API_BASE_URL`: browser-visible backend URL; **never** put secrets in `NEXT_PUBLIC_` variables.
-
-For a shared development environment, ask the team lead for approved credentials through a secure channel. Do not paste secrets into GitHub issues or chat screenshots.
-
-## 6. Git workflow — feature by feature
-
-```bash
-git checkout main
-git pull origin main
-git checkout -b feature/defect-registration
-# Make and test your changes
-git add .
-git commit -m "feat: add defect registration"
-git push -u origin feature/defect-registration
-```
-
-Open a GitHub pull request against `main`. Include what changed, test results, screenshots for UI changes, and migration notes if the database changed. Request at least one teammate review. Avoid direct pushes to `main`.
-
-Use short, descriptive branches such as `feature/project-access`, `feature/contractor-verification`, `feature/ai-assistance`, or `fix/defect-status`.
-
-## 7. Definition of done for a feature
-
-- Matches the approved PRD and TDD.
-- Implements required UI, API, and data changes.
-- Validates inputs and enforces authentication, project membership, and role permissions.
-- Does not expose private photographs or API credentials.
-- Records audit information for status transitions where applicable.
-- Includes tests and passes the relevant checks.
-- Is documented and reviewed through a pull request.
-
-## 8. Common problems
-
-- `python` is not 3.12: use `py -3.12` on Windows or `python3.12` on macOS/Linux.
-- Virtual environment not active: activate `.venv` before installing/running backend commands.
-- PowerShell blocks activation: use `.venv\Scripts\python.exe` directly instead of changing system policy.
-- `npm ci` fails because the lockfile is missing: the maintainer must generate and commit `package-lock.json` first.
-- PostgreSQL connection fails: check that the service is running and `DATABASE_URL` matches the local role/password/database.
-- Browser cannot call the API: ensure backend is running and check CORS/CSRF configuration once those features are implemented.
-
-## Project structure
+## 3. Repository Structure
 
 ```text
-sitediary-ai/
+techtalks-sitediary-ai/
+├── .github/
+│   └── workflows/
+│
 ├── backend/
 │   ├── app/
 │   │   ├── api/
@@ -193,14 +80,499 @@ sitediary-ai/
 │   ├── requirements.txt
 │   ├── requirements-dev.txt
 │   └── .env.example
-├── frontend/                 # Next.js app generated as a separate setup step
+│
+├── frontend/
+│   ├── public/
+│   ├── src/
+│   │   └── app/
+│   ├── package.json
+│   ├── package-lock.json
+│   └── .env.example
+│
 ├── docs/
 │   └── FEATURE_OWNERSHIP.md
-├── .github/workflows/
+│
+├── setup.ps1
 ├── .gitignore
 └── README.md
 ```
 
-## Deployment and safety
+### Folder Responsibilities
 
-Production hosting is planned on Vercel, Render, and Cloudflare R2. Production configuration, HTTPS cookies, CSRF, project authorization, upload limits, and service secrets must be reviewed before exposing the application to real users. Use synthetic data during development.
+| Folder | Purpose |
+|---|---|
+| `backend/app/api` | API routes and endpoints |
+| `backend/app/core` | Application configuration and shared security utilities |
+| `backend/app/models` | Database models |
+| `backend/app/schemas` | Request and response validation |
+| `backend/app/services` | Business logic and external integrations |
+| `backend/tests` | Backend automated tests |
+| `frontend/src/app` | Next.js pages, layouts, and application routes |
+| `frontend/public` | Public static assets |
+| `docs` | Technical documentation and team coordination |
+| `.github/workflows` | Automated GitHub Actions workflows |
+
+The folder structure may evolve as features are implemented.
+
+---
+
+## 4. Prerequisites
+
+Before setting up the project, each team member must install the following tools:
+
+| Tool | Requirement |
+|---|---|
+| Git | Installed and configured |
+| Python | Version 3.12 |
+| Node.js | Version 22 LTS or another compatible version |
+| npm | Installed with Node.js |
+| VS Code | Recommended |
+| PostgreSQL | Version 17, required when database-backed features are implemented |
+
+### Verify Installed Tools
+
+Open PowerShell or the VS Code terminal:
+
+```powershell
+git --version
+python --version
+node --version
+npm --version
+```
+
+Ensure all commands execute successfully.
+
+**Note:** The automated setup installs project libraries, not system-level tools such as Python, Node.js, Git, or PostgreSQL.
+
+---
+
+## 5. Quick Start — One-Command Installation
+
+The team leader has prepared an automated setup script to simplify environment configuration.
+
+Every developer follows the same process.
+
+### Step 1 — Clone the Repository
+
+Open PowerShell or the VS Code terminal:
+
+```powershell
+git clone https://github.com/khalilsleiman/techtalks-sitediary-ai.git
+cd techtalks-sitediary-ai
+```
+
+GitHub access is required because the repository is private.
+
+### Step 2 — Install All Project Dependencies
+
+Run the following command from the repository root:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+The setup script automatically:
+
+1. Creates a Python virtual environment in `backend/.venv`.
+2. Installs the backend Python dependencies.
+3. Installs backend development and testing libraries.
+4. Installs the frontend dependencies using npm.
+5. Uses the committed frontend lockfile to ensure consistent package versions.
+
+When successful, the terminal displays:
+
+```text
+SiteDiary AI dependencies installed successfully!
+```
+
+**Important:** Do not install individual Python or npm libraries manually unless a new dependency is required for an approved feature.
+
+When adding a dependency, update the relevant dependency manifest and commit the changes so the entire team can reproduce the environment.
+
+The setup script currently supports **Windows PowerShell**.
+
+---
+
+## 6. Environment Configuration
+
+Application secrets and local settings must not be committed to GitHub.
+
+The repository provides example environment files.
+
+### Backend Configuration
+
+From the repository root:
+
+```powershell
+Copy-Item .\backend\.env.example .\backend\.env
+```
+
+### Frontend Configuration
+
+```powershell
+Copy-Item .\frontend\.env.example .\frontend\.env.local
+```
+
+Edit the generated files to match your local development environment.
+
+### Environment Variables
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string |
+| `SESSION_SECRET` | Secret used for session-related security |
+| `FRONTEND_ORIGIN` | Allowed frontend origin |
+| `OPENAI_API_KEY` | Backend-only OpenAI API credential |
+| `OPENAI_MODEL` | Selected AI model |
+| `R2_*` | Cloudflare R2 storage configuration |
+| `NEXT_PUBLIC_API_BASE_URL` | Frontend API base URL |
+
+Only configure external service credentials when the relevant integration is implemented and approved for use.
+
+Never commit `.env`, `.env.local`, API keys, database passwords, or other secrets.
+
+---
+
+## 7. Running the Application
+
+After completing the dependency installation, start the backend and frontend in separate terminals.
+
+### Terminal 1 — Start the Backend
+
+From the repository root:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
+```
+
+The backend runs at:
+
+- API: http://localhost:8000
+- Health check: http://localhost:8000/health
+- Swagger documentation: http://localhost:8000/docs
+
+Expected health-check response:
+
+```json
+{
+  "status": "ok"
+}
+```
+
+### Terminal 2 — Start the Frontend
+
+Open a new terminal from the repository root:
+
+```powershell
+cd frontend
+npm run dev
+```
+
+Open:
+
+http://localhost:3000
+
+The frontend and backend currently run as separate development servers.
+
+**Note:** Starting both servers is separate from the one-command dependency installation. The application is not yet fully integrated.
+
+---
+
+## 8. Database Configuration
+
+SiteDiary AI uses PostgreSQL 17.
+
+Database-backed features will require a local PostgreSQL instance or an approved shared development database.
+
+### Create a Development Database
+
+Using PostgreSQL administration tools or `psql`, create a development role and database:
+
+```sql
+CREATE USER sitediary WITH PASSWORD 'replace-with-a-strong-local-password';
+CREATE DATABASE sitediary OWNER sitediary;
+```
+
+Configure the backend `DATABASE_URL` using the corresponding credentials.
+
+Database models and Alembic migrations will be added as the relevant features are developed.
+
+**Important:** The initial FastAPI health endpoint does not require a database connection. A successful health check does not confirm PostgreSQL connectivity.
+
+---
+
+## 9. Testing and Quality Assurance
+
+All features must be tested before being merged into the main branch.
+
+### Backend Tests
+
+From the repository root:
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m pytest backend/tests -q
+```
+
+### Frontend Production Build
+
+```powershell
+cd frontend
+npm run build
+```
+
+### Frontend Dependency Security Audit
+
+```powershell
+cd frontend
+npm audit
+```
+
+Production-only dependency audit:
+
+```powershell
+npm audit --omit=dev
+```
+
+At initial setup, the production dependency audit reported zero vulnerabilities, while development-tool dependencies had outstanding high-severity advisories. These require continued review and remediation.
+
+Do not run `npm audit fix --force` without reviewing the resulting dependency changes and verifying compatibility.
+
+### Browser Testing
+
+Playwright is planned for end-to-end testing. Its configuration and browser dependencies will be added and verified before browser tests become part of the required workflow.
+
+### Continuous Integration
+
+GitHub Actions will be used to automate applicable tests and quality checks. Required CI checks will be expanded as the project develops.
+
+---
+
+## 10. Git and GitHub Collaboration
+
+The team uses GitHub for source control, feature development, code review, and integration.
+
+### Branching Strategy
+
+The `main` branch is the team's stable integration branch.
+
+Developers should not push unfinished features directly to `main`.
+
+Each developer creates a separate branch for an assigned feature.
+
+### Step 1 — Update Your Local Main Branch
+
+```powershell
+git checkout main
+git pull origin main
+```
+
+### Step 2 — Create a Feature Branch
+
+Example:
+
+```powershell
+git checkout -b feature/defect-registration
+```
+
+### Step 3 — Implement and Test the Feature
+
+Develop the required frontend, backend, database, and testing changes according to the approved PRD and TDD.
+
+### Step 4 — Commit Changes
+
+```powershell
+git add .
+git commit -m "feat: implement defect registration"
+```
+
+Before committing, verify that no credentials, generated environments, or unnecessary files are included.
+
+### Step 5 — Push the Feature Branch
+
+```powershell
+git push -u origin feature/defect-registration
+```
+
+### Step 6 — Create a Pull Request
+
+Open GitHub and create a pull request targeting `main`.
+
+The pull request should include:
+
+- A description of the implemented feature
+- Relevant tests and their results
+- Screenshots for user-interface changes
+- Database migration details, if applicable
+- Known limitations or integration considerations
+
+Request review from at least one other team member before merging.
+
+### Branch Naming Examples
+
+```text
+feature/project-access
+feature/defect-registration
+feature/contractor-workflow
+feature/ai-assistance
+feature/pdf-reporting
+fix/defect-status
+```
+
+Branch names represent features, not permanent developer roles.
+
+---
+
+## 11. Adding New Dependencies
+
+All developers share the same project dependency configuration.
+
+### Backend
+
+Add required libraries to `backend/requirements.txt`, or development-only libraries to `backend/requirements-dev.txt`.
+
+Install and test the updated dependencies locally before committing the manifest.
+
+### Frontend
+
+When a new frontend library is required, install it using npm:
+
+```powershell
+cd frontend
+npm install package-name
+```
+
+For development-only dependencies:
+
+```powershell
+npm install -D package-name
+```
+
+Commit both `package.json` and `package-lock.json` when they change.
+
+### Synchronizing Dependencies
+
+After pulling dependency changes, teammates rerun:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+This keeps local environments consistent with the repository.
+
+Do not commit `node_modules`, `.venv`, or other generated dependency directories.
+
+---
+
+## 12. Feature Completion Requirements
+
+A feature is considered ready for review when it:
+
+- Meets the approved PRD and TDD requirements.
+- Includes the necessary frontend, backend, and database changes.
+- Validates inputs and handles errors appropriately.
+- Enforces authentication and authorization where required.
+- Protects private photographs and sensitive information.
+- Maintains correct defect status transitions and audit history.
+- Includes relevant automated tests.
+- Passes applicable build and quality checks.
+- Is documented and submitted through a pull request.
+
+A feature is considered complete only after review, successful integration, and acceptance by the team.
+
+---
+
+## 13. Security and Privacy
+
+Security is a core requirement of SiteDiary AI.
+
+The implementation must enforce:
+
+- Project-based access control for engineers and contractors.
+- Backend authorization for protected operations.
+- Secure server-side sessions and CSRF protection.
+- Private storage of defect photographs and repair evidence.
+- Backend-only access to OpenAI and storage credentials.
+- Validation of uploaded files.
+- Accurate status history and audit records.
+- Engineer review of all AI-generated suggestions.
+
+AI assistance must remain optional and must never automatically approve or verify construction repairs.
+
+Use synthetic project data and photographs during development unless appropriate authorization and privacy safeguards are established.
+
+---
+
+## 14. Common Problems and Solutions
+
+| Problem | Recommended Action |
+|---|---|
+| Python version is incorrect | Install Python 3.12 and verify `python --version` |
+| Node.js is missing | Install a compatible Node.js version |
+| PowerShell blocks scripts | Use the documented `powershell -ExecutionPolicy Bypass -File .\setup.ps1` command |
+| `package.json` is missing | Confirm the complete frontend folder was cloned |
+| `npm ci` fails | Check the committed `package-lock.json` and npm error output |
+| Backend dependencies are missing | Rerun `setup.ps1` from the repository root |
+| Port 3000 or 8000 is occupied | Stop the conflicting process or configure an alternative port |
+| PostgreSQL connection fails | Verify the database service, credentials, and connection URL |
+| Frontend cannot reach the API | Check that FastAPI is running and review API/CORS configuration |
+| Git push is rejected | Pull or fetch remote changes and resolve conflicts without force-pushing |
+| API key is missing | Request approved credentials securely from the team leader |
+
+For unresolved setup problems, share the relevant terminal error with the team, excluding secrets.
+
+---
+
+## 15. Deployment
+
+The planned production infrastructure is:
+
+| Service | Platform |
+|---|---|
+| Frontend | Vercel |
+| Backend | Render |
+| Database | Render PostgreSQL |
+| Private file storage | Cloudflare R2 |
+| AI processing | OpenAI API |
+
+Deployment configuration, production authentication, HTTPS cookies, CSRF protection, authorization, file-storage security, and service limits must be reviewed and tested before production use.
+
+The current repository is a development scaffold and is not production-ready.
+
+---
+
+## 16. Project Documentation
+
+The team follows the approved TechTalks documentation process.
+
+The primary documents are:
+
+- **Product Requirements Document (PRD):** Defines product goals, scope, features, and business rules.
+- **Technical Design Document (TDD):** Defines architecture, technology choices, interfaces, security, and technical decisions.
+- **Feature Ownership Document:** Records implementation responsibilities and collaboration arrangements.
+- **README.md:** Provides development setup, installation, testing, and collaboration instructions.
+
+All implementation changes must remain consistent with the approved project requirements.
+
+---
+
+## 17. Team Communication
+
+All team members are expected to:
+
+- Communicate progress and blockers clearly.
+- Coordinate changes to shared components.
+- Keep feature branches up to date.
+- Review teammates' pull requests.
+- Document important implementation decisions.
+- Raise integration or security issues early.
+
+**Team Leader:** Khalil Sleiman
+
+**Repository:** https://github.com/khalilsleiman/techtalks-sitediary-ai
+
+---
+
+**SiteDiary AI — TechTalks Python Development Internship, November 2026**
+
+*Built collaboratively by Khalil Sleiman, Hadi Faraj, Asaad Nassar, and Karim Kanaan.*
