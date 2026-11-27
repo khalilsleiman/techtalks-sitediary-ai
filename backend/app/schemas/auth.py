@@ -11,6 +11,7 @@ class UserResponse(BaseModel):
     email: str
     full_name: str
     is_active: bool
+    can_create_projects: bool
 
 
 class LoginResponse(BaseModel):
