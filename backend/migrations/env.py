@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.core.database import Base
 
 # Import models so Alembic can discover their tables.
+from app.models.defect import Defect  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.project_member import ProjectMember  # noqa: F401
 from app.models.request_receipt import RequestReceipt  # noqa: F401

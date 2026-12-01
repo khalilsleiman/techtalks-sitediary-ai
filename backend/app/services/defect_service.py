@@ -1,0 +1,100 @@
+from uuid import UUID
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.permissions import require_active_project, require_project_engineer
+from app.models.defect import Defect, reference_numbers
+from app.models.site_area import SiteArea
+from app.schemas.defect import DefectCreate, DefectDetails, DefectEdit
+from app.services.idempotency_service import (
+    complete_request,
+    generate_payload_hash,
+    reserve_request,
+)
+
+
+def project_defect(
+    db: Session, project_id: UUID, defect_id: UUID, *, lock: bool = False
+) -> Defect:
+    query = select(Defect).where(
+        Defect.project_id == project_id, Defect.id == defect_id
+    )
+    defect = db.scalar(query.with_for_update() if lock else query)
+    if defect is None:
+        raise HTTPException(404, "Defect not found")
+    return defect
+
+
+def require_active_area(db: Session, project_id: UUID, area_id: UUID) -> None:
+    active_area = (
+        select(SiteArea.id)
+        .where(
+            SiteArea.project_id == project_id,
+            SiteArea.id == area_id,
+            SiteArea.active.is_(True),
+        )
+        .with_for_update(read=True)
+    )
+    if db.scalar(active_area) is None:
+        raise HTTPException(422, "Select an active site area in this project")
+
+
+def save_defect(
+    db: Session,
+    project_id: UUID,
+    user_id: UUID,
+    request_id: UUID,
+    data: DefectCreate | DefectEdit,
+    *,
+    defect_id: UUID | None = None,
+) -> DefectDetails:
+    try:
+        require_project_engineer(db, project_id, user_id, for_update=True)
+        require_active_project(db, project_id, for_update=True)
+        payload = {
+            "project": str(project_id),
+            "defect": str(defect_id) if defect_id else None,
+            **data.model_dump(mode="json", exclude_unset=True),
+        }
+        fingerprint = generate_payload_hash("register_or_edit_defect", payload)
+        receipt = reserve_request(db, user_id, request_id, fingerprint)
+        if receipt is not None:
+            db.commit()
+            return DefectDetails.model_validate(receipt)
+
+        if isinstance(data, DefectCreate):
+            require_active_area(db, project_id, data.area_id)
+            number = db.scalar(select(reference_numbers.next_value()))
+            defect = Defect(
+                project_id=project_id,
+                area_id=data.area_id,
+                description=data.description,
+                created_by=user_id,
+                reference_code=f"SDA-DEF-{number:06d}",
+            )
+            db.add(defect)
+        else:
+            defect = project_defect(db, project_id, defect_id, lock=True)
+            if defect.status != "Draft":
+                raise HTTPException(409, "Only Draft defects can be edited")
+            if defect.version != data.expected_version:
+                raise HTTPException(
+                    409, "The defect changed. Reload its details before editing."
+                )
+            if data.area_id is not None:
+                require_active_area(db, project_id, data.area_id)
+                defect.area_id = data.area_id
+            if data.description is not None:
+                defect.description = data.description
+            defect.version += 1
+
+        db.flush()
+        result = DefectDetails.model_validate(defect)
+        complete_request(db, user_id, request_id, result.model_dump(mode="json"))
+        db.commit()
+        return result
+    except Exception:
+        db.rollback()
+        raise

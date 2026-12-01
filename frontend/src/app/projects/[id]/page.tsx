@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from "react";
 
+import ProjectDefects from "../../../components/project-defects";
 import WorkspaceLayout from "../../../components/workspace-layout";
 import { useAuth } from "../../../contexts/auth-context";
 import { ApiError } from "../../../lib/api";
@@ -484,6 +485,10 @@ function ProjectDetailsContent({
               </div>
             </dl>
           </div>
+
+          {project.role === "engineer" && (
+            <ProjectDefects project={project} areas={areas} />
+          )}
 
           {/* Site area statistics */}
           <div className="grid gap-4 sm:grid-cols-3">
