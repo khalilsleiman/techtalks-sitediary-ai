@@ -7,15 +7,35 @@ from app.models.defect_status_history import DefectStatusHistory
 from app.services.workflow import DefectStatus, ProjectRole, check_transition
 
 
+def record_creation(
+    session: Session,
+    defect,
+    actor_id: uuid.UUID,
+    actor_role: ProjectRole,
+) -> DefectStatusHistory:
+    check_transition(None, DefectStatus.DRAFT, actor_role)
+
+    event = DefectStatusHistory(
+        defect_id=defect.id,
+        sequence_no=1,
+        previous_status=None,
+        new_status=DefectStatus.DRAFT.value,
+        actor_id=actor_id,
+    )
+    session.add(event)
+    session.flush()
+    return event
+
+
 def record_transition(
     session: Session,
-    defect,  
+    defect,
     new_status: DefectStatus,
     actor_id: uuid.UUID,
     actor_role: ProjectRole,
     submission_id: uuid.UUID | None = None,
 ) -> DefectStatusHistory:
-    current = DefectStatus(defect.status) if defect.status else None
+    current = DefectStatus(defect.status)
     check_transition(current, new_status, actor_role)
 
     last_sequence = session.scalar(
@@ -26,17 +46,17 @@ def record_transition(
     event = DefectStatusHistory(
         defect_id=defect.id,
         sequence_no=(last_sequence or 0) + 1,
-        previous_status=current.value if current else None,
+        previous_status=current.value,
         new_status=new_status.value,
         actor_id=actor_id,
         submission_id=submission_id,
     )
 
     defect.status = new_status.value
-    defect.version = 1 if current is None else defect.version + 1
+    defect.version = defect.version + 1
 
     session.add(event)
-    session.flush()  
+    session.flush()
     return event
 
 
