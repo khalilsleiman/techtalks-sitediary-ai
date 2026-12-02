@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.models.base import Base  # TODO: change to the real location of Base
+from app.core.database import Base 
 
 
 class DefectStatusHistory(Base):
