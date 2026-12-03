@@ -1,0 +1,84 @@
+import hashlib
+import math
+import time
+from collections import deque
+from threading import Lock
+
+from fastapi import HTTPException, status
+
+ACCOUNT_LIMIT = 5
+IP_LIMIT = 20
+WINDOW_SECONDS = 60
+
+
+class LoginRateLimiter:
+    """Thread-safe, in-memory login rate limiter."""
+
+    def __init__(self):
+        self._attempts: dict[str, deque[float]] = {}
+        self._lock = Lock()
+
+    def _remove_expired(self, now: float) -> None:
+        cutoff = now - WINDOW_SECONDS
+
+        for key in list(self._attempts):
+            attempts = self._attempts[key]
+
+            while attempts and attempts[0] <= cutoff:
+                attempts.popleft()
+
+            if not attempts:
+                del self._attempts[key]
+
+    def check(self, email: str, ip_address: str) -> None:
+        normalized_email = email.strip().casefold()
+
+        account_hash = hashlib.sha256(normalized_email.encode("utf-8")).hexdigest()
+
+        account_key = f"account:{account_hash}"
+        ip_key = f"ip:{ip_address}"
+
+        limits = (
+            (account_key, ACCOUNT_LIMIT),
+            (ip_key, IP_LIMIT),
+        )
+
+        with self._lock:
+            now = time.monotonic()
+
+            self._remove_expired(now)
+
+            retry_after = 0
+
+            for key, limit in limits:
+                attempts = self._attempts.get(key)
+
+                if attempts and len(attempts) >= limit:
+                    remaining = math.ceil(WINDOW_SECONDS - (now - attempts[0]))
+
+                    retry_after = max(
+                        retry_after,
+                        remaining,
+                        1,
+                    )
+
+            if retry_after:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=("Too many login attempts. Please try again later."),
+                    headers={
+                        "Retry-After": str(retry_after),
+                    },
+                )
+
+            for key, _ in limits:
+                self._attempts.setdefault(key, deque()).append(now)
+
+    def reset(self) -> None:
+        """Clear rate-limiting state for automated tests."""
+
+        with self._lock:
+            self._attempts.clear()
+
+
+login_rate_limiter = LoginRateLimiter()
