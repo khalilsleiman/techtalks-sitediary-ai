@@ -1,4 +1,5 @@
 import hashlib
+import hmac
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -6,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models.session import UserSession
 from app.models.user import User
 
@@ -18,6 +20,19 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def derive_csrf_token(session_token: str) -> str:
+    """Derive a stable CSRF token for an existing session."""
+
+    secret = get_settings().session_secret.encode("utf-8")
+    message = f"sitediary:csrf:v1:{session_token}".encode()
+
+    return hmac.new(
+        secret,
+        message,
+        hashlib.sha256,
+    ).hexdigest()
+
+
 def create_login_session(
     db: Session,
     user_id: uuid.UUID,
@@ -25,7 +40,7 @@ def create_login_session(
     """Create a secure PostgreSQL-backed login session."""
 
     session_token = secrets.token_urlsafe(48)
-    csrf_token = secrets.token_urlsafe(48)
+    csrf_token = derive_csrf_token(session_token)
 
     now = datetime.now(UTC)
 

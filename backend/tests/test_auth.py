@@ -564,3 +564,80 @@ def test_unknown_account_logging(client, caplog):
     # Ensure sensitive credentials are not logged.
     assert unknown_email not in caplog.text
     assert password not in caplog.text
+
+
+def test_csrf_token_recovery(client, test_user):
+    login_response = client.post(
+        "/auth/login",
+        json={
+            "email": test_user["email"],
+            "password": test_user["password"],
+        },
+    )
+
+    assert login_response.status_code == 200
+
+    original_token = login_response.headers["X-CSRF-Token"]
+
+    me_response = client.get("/auth/me")
+
+    assert me_response.status_code == 200
+    assert me_response.headers["X-CSRF-Token"] == original_token
+    assert me_response.headers["Cache-Control"] == "no-store"
+
+
+def test_csrf_token_consistency(client, test_user):
+    login_response = client.post(
+        "/auth/login",
+        json={
+            "email": test_user["email"],
+            "password": test_user["password"],
+        },
+    )
+
+    assert login_response.status_code == 200
+
+    first_response = client.get("/auth/me")
+    second_response = client.get("/auth/me")
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+
+    assert (
+        first_response.headers["X-CSRF-Token"]
+        == second_response.headers["X-CSRF-Token"]
+    )
+
+
+def test_csrf_recovery_without_authentication(client):
+    response = client.get("/auth/me")
+
+    assert response.status_code == 401
+    assert "X-CSRF-Token" not in response.headers
+
+
+def test_logout_with_recovered_csrf_token(client, test_user):
+    login_response = client.post(
+        "/auth/login",
+        json={
+            "email": test_user["email"],
+            "password": test_user["password"],
+        },
+    )
+
+    assert login_response.status_code == 200
+
+    me_response = client.get("/auth/me")
+
+    assert me_response.status_code == 200
+
+    recovered_token = me_response.headers["X-CSRF-Token"]
+
+    logout_response = client.post(
+        "/auth/logout",
+        headers={"X-CSRF-Token": recovered_token},
+    )
+
+    assert logout_response.status_code == 204
+
+    assert client.get("/auth/me").status_code == 401
