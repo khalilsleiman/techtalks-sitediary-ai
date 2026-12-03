@@ -84,3 +84,17 @@ def require_csrf(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid CSRF token",
         )
+
+
+def get_current_user_for_write(
+    _csrf: None = Depends(require_csrf),
+    user: User = Depends(get_current_user),  # noqa: B008
+) -> User:
+    """Authenticate the current user and validate CSRF protection.
+
+    Use this dependency for authenticated state-changing endpoints
+    to ensure that both session authentication and CSRF validation
+    are enforced consistently.
+    """
+
+    return user

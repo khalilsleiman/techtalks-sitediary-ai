@@ -5,7 +5,10 @@ from fastapi import APIRouter, Depends, Header, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_csrf
+from app.core.dependencies import (
+    get_current_user,
+    get_current_user_for_write,
+)
 from app.models.user import User
 from app.schemas.project import (
     ProjectCreate,
@@ -59,13 +62,12 @@ def get_projects(
     "",
     response_model=ProjectCreateResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_csrf)],
 )
 def post_project(
     data: ProjectCreate,
     response: Response,
     request_id: RequestID,
-    user: User = Depends(get_current_user),  # noqa: B008
+    user: User = Depends(get_current_user_for_write),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ):
     """Create a project and its first engineer membership."""
@@ -105,14 +107,13 @@ def get_site_areas(
     "/{project_id}/areas",
     response_model=SiteAreaResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_csrf)],
 )
 def post_site_area(
     project_id: UUID,
     data: SiteAreaCreate,
     response: Response,
     request_id: RequestID,
-    user: User = Depends(get_current_user),  # noqa: B008
+    user: User = Depends(get_current_user_for_write),  # noqa: B008
     db: Session = Depends(get_db),  # noqa: B008
 ):
     """Create a site area within an authorized project."""
