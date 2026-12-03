@@ -1,4 +1,5 @@
 import logging
+import secrets
 from datetime import UTC, datetime
 
 from fastapi import (
@@ -26,7 +27,9 @@ from app.schemas.auth import (
 )
 from app.services.auth_service import (
     create_login_session,
+    derive_csrf_token,
     get_active_session,
+    hash_token,
 )
 
 settings = get_settings()
@@ -65,7 +68,6 @@ def login(
 
     # Validate account status and credentials.
     if user is None or not user.is_active or not password_valid:
-        # Log authentication failures without sensitive data.
         logger.warning(
             "Authentication failed | endpoint=/auth/login "
             "| user_id=%s | status_code=401",
@@ -150,8 +152,41 @@ def logout(
 @router.get("/me", response_model=UserResponse)
 def get_me(
     response: Response,
+    sitediary_session: str | None = Cookie(default=None),
     user: User = Depends(get_current_user),  # noqa: B008
+    db: Session = Depends(get_db),  # noqa: B008
 ):
+    # Verify that the session cookie is available.
+    if not sitediary_session:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required",
+        )
+
+    # Retrieve the authenticated session.
+    session = get_active_session(db, sitediary_session)
+
+    if session is None or session.user_id != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired session",
+        )
+
+    # Recover the CSRF token without exposing the session token.
+    csrf_token = derive_csrf_token(sitediary_session)
+
+    # Verify the recovered token against its stored hash.
+    if not secrets.compare_digest(
+        hash_token(csrf_token),
+        session.csrf_token_hash,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Session requires reauthentication",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    response.headers["X-CSRF-Token"] = csrf_token
     response.headers["Cache-Control"] = "no-store"
 
     return UserResponse(
