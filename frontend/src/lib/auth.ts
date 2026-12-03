@@ -5,6 +5,7 @@ export interface User {
   email: string;
   full_name: string;
   is_active: boolean;
+  can_create_projects: boolean;
 }
 
 export interface LoginCredentials {

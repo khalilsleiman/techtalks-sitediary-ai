@@ -105,6 +105,7 @@ def login(
             email=user.email,
             full_name=user.full_name,
             is_active=user.is_active,
+            can_create_projects=user.can_create_projects,
         )
     )
 
@@ -194,4 +195,5 @@ def get_me(
         email=user.email,
         full_name=user.full_name,
         is_active=user.is_active,
+        can_create_projects=user.can_create_projects,
     )

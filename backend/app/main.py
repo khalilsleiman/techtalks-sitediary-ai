@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
+from app.api.projects import router as projects_router
 from app.core.config import get_settings
 
 settings = get_settings()
@@ -27,6 +28,7 @@ app.add_middleware(
     allow_headers=[
         "Content-Type",
         "X-CSRF-Token",
+        "X-Request-ID",
     ],
     expose_headers=[
         "X-CSRF-Token",
@@ -35,6 +37,7 @@ app.add_middleware(
 
 # API routers
 app.include_router(auth_router)
+app.include_router(projects_router)
 
 
 @app.get("/health")

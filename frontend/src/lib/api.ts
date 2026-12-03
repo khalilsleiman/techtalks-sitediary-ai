@@ -14,6 +14,7 @@ export class ApiError extends Error {
 
 export type ApiRequestOptions = RequestInit & {
   csrfToken?: string;
+  requestId?: string;
 };
 
 export type ApiResponse<T> = {
@@ -33,7 +34,7 @@ export async function apiRequest<T>(
     throw new Error("Invalid API endpoint.");
   }
 
-  const { csrfToken, ...requestOptions } = options;
+  const { csrfToken, requestId, ...requestOptions } = options;
   const headers = new Headers(requestOptions.headers);
 
   headers.set("Accept", "application/json");
@@ -48,6 +49,10 @@ export async function apiRequest<T>(
 
   if (csrfToken) {
     headers.set("X-CSRF-Token", csrfToken);
+  }
+
+  if (requestId) {
+    headers.set("X-Request-ID", requestId);
   }
 
   const response = await fetch(
