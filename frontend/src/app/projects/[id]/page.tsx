@@ -486,9 +486,7 @@ function ProjectDetailsContent({
             </dl>
           </div>
 
-          {project.role === "engineer" && (
-            <ProjectDefects project={project} areas={areas} />
-          )}
+          <ProjectDefects project={project} areas={areas} />
 
           {/* Site area statistics */}
           <div className="grid gap-4 sm:grid-cols-3">

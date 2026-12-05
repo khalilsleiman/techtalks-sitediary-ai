@@ -2,7 +2,14 @@ from datetime import datetime
 from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    model_validator,
+)
 
 Description = Annotated[
     str,
@@ -27,11 +34,14 @@ class DefectEdit(BaseModel):
     description: Description | None = None
 
     @model_validator(mode="after")
-    def require_changes(self) -> Self:
+    def require_changes(self, info: ValidationInfo) -> Self:
         fields = self.model_fields_set - {"expected_version"}
-        if not fields or any(getattr(self, field) is None for field in fields):
+        has_photos = (info.context or {}).get("has_photos", False)
+        if any(getattr(self, field) is None for field in fields):
+            raise ValueError("Description and site area cannot be null.")
+        if not fields and not has_photos:
             raise ValueError(
-                "Provide a description or a site area with a non-null value"
+                "Provide a description, site area, or inspection photograph."
             )
         return self
 
@@ -48,3 +58,13 @@ class DefectDetails(BaseModel):
     description: str
     status: str
     version: int
+
+
+class InspectionPhotoDetails(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    defect_id: UUID
+    media_type: str
+    uploaded_at: datetime
+    uploaded_by: UUID

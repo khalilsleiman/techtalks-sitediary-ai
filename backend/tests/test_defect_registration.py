@@ -1,6 +1,10 @@
+from io import BytesIO
 from uuid import UUID, uuid4
 
 import pytest
+from PIL import Image
+from sqlalchemy import func, select
+
 from app.models.defect import Defect
 from app.models.defect_status_history import DefectStatusHistory
 from app.models.project import Project
@@ -11,37 +15,30 @@ from app.models.user import User
 from app.services import defect_service
 from app.services.audit import get_history, record_creation, record_transition
 from app.services.workflow import DefectStatus, ProjectRole
-from sqlalchemy import func, select
-
-
-@pytest.fixture
-def inspection(client, test_user, db_session):
-    user_id = UUID(test_user["id"])
-    project = Project(name="Block A inspection", created_by=user_id)
-    db_session.add(project)
-    db_session.flush()
-    member = ProjectMember(project_id=project.id, user_id=user_id, role="engineer")
-    area = SiteArea(project_id=project.id, building="East block")
-    db_session.add_all([member, area])
-    db_session.commit()
-    login = client.post(
-        "/auth/login",
-        json={"email": test_user["email"], "password": test_user["password"]},
-    )
-    assert login.status_code == 200
-    return project, member, area, login.headers["X-CSRF-Token"]
 
 
 def headers(token):
     return {"X-CSRF-Token": token, "X-Request-ID": str(uuid4())}
 
 
-def test_register_read_edit_and_retry(client, inspection, db_session):
+@pytest.fixture
+def register_draft(client, bucket):
+    with Image.new("RGB", (4, 4)) as image, BytesIO() as out:
+        image.save(out, format="PNG")
+        file = ("inspection.png", out.getvalue(), "image/png")
+
+    def post(route, fields, headers):
+        return client.post(route, data=fields, files={"photos": file}, headers=headers)
+
+    return post
+
+
+def test_register_read_edit_and_retry(client, inspection, db_session, register_draft):
     project, member, area, token = inspection
     route = f"/projects/{project.id}/defects"
     new = {"area_id": str(area.id), "description": "  Crack at column C2  "}
     create_headers = headers(token)
-    created = client.post(route, json=new, headers=create_headers)
+    created = register_draft(route, new, create_headers)
     assert created.status_code == 201
     details = created.json()
     assert details["status"] == "Draft"
@@ -51,15 +48,15 @@ def test_register_read_edit_and_retry(client, inspection, db_session):
     assert details["area_id"] == str(area.id)
     assert details["created_by"] == str(member.user_id)
     assert details["reference_code"].startswith("SDA-DEF-")
-    assert client.post(route, json=new, headers=create_headers).json() == details
+    assert register_draft(route, new, create_headers).json() == details
     assert db_session.scalar(select(func.count()).select_from(Defect)) == 1
     changed = {**new, "description": "Different issue"}
-    assert client.post(route, json=changed, headers=create_headers).status_code == 409
+    assert register_draft(route, changed, create_headers).status_code == 409
     record = route + "/" + details["id"]
     assert client.get(record).json() == details
     assert client.get(route).json() == [details]
 
-    second = client.post(route, json=changed, headers=headers(token)).json()
+    second = register_draft(route, changed, headers(token)).json()
     assert second["reference_code"] != details["reference_code"]
     assert second["id"] != details["id"]
 
@@ -90,7 +87,7 @@ def test_register_read_edit_and_retry(client, inspection, db_session):
 
 
 def test_creation_rolls_back_when_history_fails(
-    client, inspection, db_session, monkeypatch
+    register_draft, inspection, db_session, monkeypatch
 ):
     project, member, area, token = inspection
     route = f"/projects/{project.id}/defects"
@@ -104,7 +101,7 @@ def test_creation_rolls_back_when_history_fails(
     with monkeypatch.context() as patch:
         patch.setattr(defect_service, "record_creation", fail_after_event)
         with pytest.raises(RuntimeError, match="audit failure"):
-            client.post(route, json=payload, headers=request_headers)
+            register_draft(route, payload, request_headers)
 
     assert db_session.scalar(select(func.count()).select_from(Defect)) == 0
     assert db_session.scalar(select(func.count()).select_from(DefectStatusHistory)) == 0
@@ -114,7 +111,7 @@ def test_creation_rolls_back_when_history_fails(
         )
         is None
     )
-    assert client.post(route, json=payload, headers=request_headers).status_code == 201
+    assert register_draft(route, payload, request_headers).status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -146,11 +143,11 @@ def test_required_fields(client, inspection, payload):
     assert client.get(route).json() == []
 
 
-def test_validate_edits_and_area_scope(client, inspection, db_session):
+def test_validate_edits_and_area_scope(client, inspection, db_session, register_draft):
     project, member, area, token = inspection
     route = f"/projects/{project.id}/defects"
     body = {"area_id": str(area.id), "description": "Surface damage"}
-    created = client.post(route, json=body, headers=headers(token)).json()
+    created = register_draft(route, body, headers(token)).json()
     record = f"{route}/{created['id']}"
     for edit in (
         {},
@@ -176,8 +173,8 @@ def test_validate_edits_and_area_scope(client, inspection, db_session):
     db_session.commit()
     for invalid in (foreign_area.id, inactive_area.id, uuid4()):
         assert (
-            client.post(
-                route, json={**body, "area_id": str(invalid)}, headers=headers(token)
+            register_draft(
+                route, {**body, "area_id": str(invalid)}, headers(token)
             ).status_code
             == 422
         )
@@ -192,11 +189,11 @@ def test_validate_edits_and_area_scope(client, inspection, db_session):
     assert client.get(record).json() == created
 
 
-def test_project_permissions_and_csrf(client, inspection, db_session):
+def test_project_permissions_and_csrf(client, inspection, db_session, register_draft):
     project, member, area, token = inspection
     route = f"/projects/{project.id}/defects"
     body = {"area_id": str(area.id), "description": "Surface damage"}
-    registered = client.post(route, json=body, headers=headers(token)).json()
+    registered = register_draft(route, body, headers(token)).json()
     record = route + "/" + registered["id"]
     edit = {"description": "Changed", "expected_version": 1}
     assert (
@@ -229,14 +226,14 @@ def test_project_permissions_and_csrf(client, inspection, db_session):
 
 
 def test_teammate_can_edit_only_drafts_and_active_projects(
-    client, inspection, db_session, test_user
+    client, inspection, db_session, test_user, register_draft
 ):
     project, _, area, token = inspection
     route = f"/projects/{project.id}/defects"
-    created = client.post(
+    created = register_draft(
         route,
-        json={"area_id": str(area.id), "description": "Leaking pipe"},
-        headers=headers(token),
+        {"area_id": str(area.id), "description": "Leaking pipe"},
+        headers(token),
     ).json()
     record = route + "/" + created["id"]
     owner = db_session.get(User, UUID(test_user["id"]))
@@ -273,10 +270,10 @@ def test_teammate_can_edit_only_drafts_and_active_projects(
     edit["expected_version"] = 3
     assert client.patch(record, json=edit, headers=headers(token)).status_code == 409
     assert client.get(record).json()["status"] == "Approved"
-    other = client.post(
+    other = register_draft(
         route,
-        json={"area_id": str(area.id), "description": "Another draft"},
-        headers=headers(token),
+        {"area_id": str(area.id), "description": "Another draft"},
+        headers(token),
     ).json()
     record = route + "/" + other["id"]
     edit["expected_version"] = 1
