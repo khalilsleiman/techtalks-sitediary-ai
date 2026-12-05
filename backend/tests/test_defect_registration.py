@@ -1,13 +1,17 @@
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import func, select
-
 from app.models.defect import Defect
+from app.models.defect_status_history import DefectStatusHistory
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.models.request_receipt import RequestReceipt
 from app.models.site_area import SiteArea
 from app.models.user import User
+from app.services import defect_service
+from app.services.audit import get_history, record_creation, record_transition
+from app.services.workflow import DefectStatus, ProjectRole
+from sqlalchemy import func, select
 
 
 @pytest.fixture
@@ -78,6 +82,39 @@ def test_register_read_edit_and_retry(client, inspection, db_session):
     )
     assert client.patch(record, json=edit, headers=headers(token)).status_code == 409
     assert client.get(record).json()["description"] == "Crack above door"
+
+    history = get_history(db_session, UUID(details["id"]))
+    assert [
+        (e.sequence_no, e.previous_status, e.new_status, e.actor_id) for e in history
+    ] == [(1, None, "Draft", member.user_id)]
+
+
+def test_creation_rolls_back_when_history_fails(
+    client, inspection, db_session, monkeypatch
+):
+    project, member, area, token = inspection
+    route = f"/projects/{project.id}/defects"
+    payload = {"area_id": str(area.id), "description": "Crack at doorway"}
+    request_headers = headers(token)
+
+    def fail_after_event(session, defect, actor_id, actor_role):
+        record_creation(session, defect, actor_id, actor_role)
+        raise RuntimeError("audit failure")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(defect_service, "record_creation", fail_after_event)
+        with pytest.raises(RuntimeError, match="audit failure"):
+            client.post(route, json=payload, headers=request_headers)
+
+    assert db_session.scalar(select(func.count()).select_from(Defect)) == 0
+    assert db_session.scalar(select(func.count()).select_from(DefectStatusHistory)) == 0
+    assert (
+        db_session.get(
+            RequestReceipt, (member.user_id, UUID(request_headers["X-Request-ID"]))
+        )
+        is None
+    )
+    assert client.post(route, json=payload, headers=request_headers).status_code == 201
 
 
 @pytest.mark.parametrize(
@@ -222,12 +259,27 @@ def test_teammate_can_edit_only_drafts_and_active_projects(
     edit = {"expected_version": 1, "description": "Leaking pipe fitting"}
     assert client.patch(record, json=edit, headers=headers(token)).status_code == 200
     stored = db_session.get(Defect, UUID(created["id"]))
-    stored.status = "Approved"
+    record_transition(
+        db_session, stored, DefectStatus.APPROVED, teammate.id, ProjectRole.ENGINEER
+    )
     db_session.commit()
-    edit["expected_version"] = 2
+    assert [
+        (e.previous_status, e.new_status, e.actor_id)
+        for e in get_history(db_session, stored.id)
+    ] == [
+        (None, "Draft", owner.id),
+        ("Draft", "Approved", teammate.id),
+    ]
+    edit["expected_version"] = 3
     assert client.patch(record, json=edit, headers=headers(token)).status_code == 409
     assert client.get(record).json()["status"] == "Approved"
-    stored.status = "Draft"
+    other = client.post(
+        route,
+        json={"area_id": str(area.id), "description": "Another draft"},
+        headers=headers(token),
+    ).json()
+    record = route + "/" + other["id"]
+    edit["expected_version"] = 1
     project.status = "archived"
     db_session.commit()
     assert client.patch(record, json=edit, headers=headers(token)).status_code == 409
@@ -239,4 +291,4 @@ def test_teammate_can_edit_only_drafts_and_active_projects(
         ).status_code
         == 409
     )
-    assert client.get(record).json()["version"] == 2
+    assert client.get(record).json()["version"] == 1

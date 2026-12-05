@@ -8,11 +8,13 @@ from app.core.permissions import require_active_project, require_project_enginee
 from app.models.defect import Defect, reference_numbers
 from app.models.site_area import SiteArea
 from app.schemas.defect import DefectCreate, DefectDetails, DefectEdit
+from app.services.audit import record_creation
 from app.services.idempotency_service import (
     complete_request,
     generate_payload_hash,
     reserve_request,
 )
+from app.services.workflow import ProjectRole
 
 
 def project_defect(
@@ -51,7 +53,7 @@ def save_defect(
     defect_id: UUID | None = None,
 ) -> DefectDetails:
     try:
-        require_project_engineer(db, project_id, user_id, for_update=True)
+        member = require_project_engineer(db, project_id, user_id, for_update=True)
         require_active_project(db, project_id, for_update=True)
         payload = {
             "project": str(project_id),
@@ -91,6 +93,8 @@ def save_defect(
             defect.version += 1
 
         db.flush()
+        if isinstance(data, DefectCreate):
+            record_creation(db, defect, user_id, ProjectRole(member.role))
         result = DefectDetails.model_validate(defect)
         complete_request(db, user_id, request_id, result.model_dump(mode="json"))
         db.commit()
