@@ -22,10 +22,7 @@ export type ApiResponse<T> = {
   headers: Headers;
 };
 
-export async function apiRequest<T>(
-  endpoint: string,
-  options: ApiRequestOptions = {},
-): Promise<ApiResponse<T>> {
+export function apiUrl(endpoint: string): string {
   if (!API_URL) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
@@ -34,6 +31,13 @@ export async function apiRequest<T>(
     throw new Error("Invalid API endpoint.");
   }
 
+  return `${API_URL.replace(/\/+$/, "")}${endpoint}`;
+}
+
+export async function apiRequest<T>(
+  endpoint: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiResponse<T>> {
   const { csrfToken, requestId, ...requestOptions } = options;
   const headers = new Headers(requestOptions.headers);
 
@@ -56,7 +60,7 @@ export async function apiRequest<T>(
   }
 
   const response = await fetch(
-    `${API_URL.replace(/\/+$/, "")}${endpoint}`,
+    apiUrl(endpoint),
     {
       ...requestOptions,
       headers,
