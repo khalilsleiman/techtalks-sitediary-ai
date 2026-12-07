@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import DefectApproval from "./defect-approval";
 import InspectionPhotos from "./inspection-photos";
 import { useAuth } from "../contexts/auth-context";
 import { ApiError, apiRequest } from "../lib/api";
@@ -13,6 +14,7 @@ type Defect = {
   area_id: string;
   created_at: string;
   description: string;
+  category: string | null;
   status: string;
   version: number;
 };
@@ -35,6 +37,7 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
   const path = `/projects/${encodeURIComponent(project.id)}/defects`;
   const [defects, setDefects] = useState<Defect[] | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
   const [loadingError, setLoadingError] = useState("");
   const [editError, setEditError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -188,7 +191,7 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
     <section aria-labelledby="defect-register" className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="defect-register" className="text-2xl font-bold">Defect register</h2>
-        {writable && !editor && defects && !loadingError && activeAreas.length > 0 && (
+        {writable && !editor && !reviewId && defects && !loadingError && activeAreas.length > 0 && (
           <button onClick={() => open(null)} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
             Register defect
           </button>
@@ -216,13 +219,38 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
                   }}>
                     <summary className="cursor-pointer font-semibold">{defect.reference_code} · {defect.status}</summary>
                     <p className="mt-2 whitespace-pre-wrap break-words">{defect.description}</p>
+                    {defect.category && <p className="text-sm">Category · {defect.category}</p>}
                     <p className="my-2 text-sm text-slate-600">
                       {area ? locationName(area) : defect.area_id} · {new Date(defect.created_at).toLocaleDateString()}
                     </p>
                     {expanded.has(defect.id) && <InspectionPhotos key={defect.version}
                       path={`${path}/${defect.id}/photos`} reference={defect.reference_code} />}
-                    {writable && defect.status === "Draft" && !editor && (
-                      <button className="text-sm font-semibold underline" onClick={() => open(defect)}>Edit Draft</button>
+                    {writable && defect.status === "Draft" && !editor && !reviewId && (
+                      <div className="flex gap-4">
+                        <button className="text-sm font-semibold underline" onClick={() => open(defect)}>Edit Draft</button>
+                        <button className="text-sm font-semibold underline" onClick={() => {
+                          setNotice("");
+                          setReviewId(defect.id);
+                        }}>Review for approval</button>
+                      </div>
+                    )}
+                    {writable && reviewId === defect.id && defect.status === "Draft" && (
+                      <DefectApproval key={defect.version} defect={defect} csrfToken={csrfToken}
+                        onCancel={() => setReviewId(null)}
+                        onReload={async () => {
+                          const { data } = await apiRequest<Defect>(`${path}/${defect.id}`);
+                          setDefects((current) => current?.map((item) => item.id === data.id ? data : item) ?? null);
+                          setReviewId(null);
+                          setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
+                        }}
+                        onApproved={(result) => {
+                          setDefects((current) => current?.map((item) => item.id === result.defect_id
+                            ? { ...item, description: result.description, category: result.category,
+                                version: result.version, status: result.status }
+                            : item) ?? null);
+                          setReviewId(null);
+                          setNotice(`${defect.reference_code} approved and ready for contractor assignment.`);
+                        }} />
                     )}
                   </details>
                 </li>

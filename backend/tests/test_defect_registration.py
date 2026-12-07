@@ -1,8 +1,6 @@
-from io import BytesIO
 from uuid import UUID, uuid4
 
 import pytest
-from PIL import Image
 from sqlalchemy import func, select
 
 from app.models.defect import Defect
@@ -19,18 +17,6 @@ from app.services.workflow import DefectStatus, ProjectRole
 
 def headers(token):
     return {"X-CSRF-Token": token, "X-Request-ID": str(uuid4())}
-
-
-@pytest.fixture
-def register_draft(client, bucket):
-    with Image.new("RGB", (4, 4)) as image, BytesIO() as out:
-        image.save(out, format="PNG")
-        file = ("inspection.png", out.getvalue(), "image/png")
-
-    def post(route, fields, headers):
-        return client.post(route, data=fields, files={"photos": file}, headers=headers)
-
-    return post
 
 
 def test_register_read_edit_and_retry(client, inspection, db_session, register_draft):

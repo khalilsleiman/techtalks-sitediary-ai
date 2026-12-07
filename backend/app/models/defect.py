@@ -39,6 +39,9 @@ class Defect(Base):
             "length(btrim(description)) BETWEEN 1 AND 4000",
             name="ck_defect_description",
         ),
+        CheckConstraint(
+            "category IS NULL OR btrim(category) <> ''", name="ck_defect_category"
+        ),
         CheckConstraint("version > 0", name="ck_defect_version"),
         CheckConstraint(
             "status IN ('Draft', 'Approved', 'Assigned', 'Repair submitted', 'Rejected', 'Closed')",
@@ -58,5 +61,6 @@ class Defect(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     description: Mapped[str] = mapped_column(Text)
+    category: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="Draft")
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
