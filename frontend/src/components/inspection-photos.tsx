@@ -1,5 +1,6 @@
 "use client";
 
+import DefectSuggestions, { type SuggestionControls } from "./defect-suggestions";
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { apiRequest, apiUrl } from "../lib/api";
@@ -32,7 +33,7 @@ function PhotoPreview({ url, label }: { url: string; label: string }) {
   );
 }
 
-export default function InspectionPhotos({ path, reference }: { path: string; reference: string }) {
+export default function InspectionPhotos({ path, reference, suggestions }: { path: string; reference: string; suggestions?: SuggestionControls & { path: string } }) {
   const [photos, setPhotos] = useState<Photo[] | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -68,6 +69,7 @@ export default function InspectionPhotos({ path, reference }: { path: string; re
             </li>
           ))}
         </ul>}
+      {suggestions && photos && photos.length > 0 && !error && <DefectSuggestions photos={photos} {...suggestions} />}
     </section>
   );
 }

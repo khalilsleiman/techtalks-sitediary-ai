@@ -253,6 +253,14 @@ In an active project, expand a Draft defect and select **Review for approval**. 
 
 `POST /defects/{defect_id}/approval` requires an authenticated project engineer, CSRF token, UUID `Idempotency-Key`, positive `expected_version` and nonblank `description`. A successful approval saves the confirmed text, changes Draft to Approved, and records the engineer and timestamp in the same transaction. The initial contractor assignment transition starts from Approved. If the review is stale, reload the latest defect before confirming again.
 
+### Optional AI observations (SDA-13)
+
+Apply the database migrations from `backend` with `python -m alembic upgrade head`. To enable generation, set `OPENAI_API_KEY` in the backend environment and restart the API. `OPENAI_MODEL` defaults to `gpt-4.1-mini` and can be set to a vision model supporting JSON output. Leave the key empty for manual operation.
+
+Sign in as a project engineer, expand a saved Draft with original JPEG or PNG evidence, and open **AI observations (optional)**. Select an original photograph and choose **Generate observations**. The backend sends the selected metadata-stripped photograph and saved defect description to OpenAI. The form displays observations, an optional category, and editable proposed wording. **Accept and save draft text** applies only the reviewed description. **Discard suggestion** preserves the existing description. Approval remains a separate action.
+
+The project-scoped defect API exposes `POST /projects/{project_id}/defects/{defect_id}/suggestions` with `photo_id`, `expected_version`, CSRF and `X-Request-ID`. Reuse the request ID for a network retry. Review through `PATCH .../suggestions/{suggestion_id}` with CSRF and either `{"decision":"rejected"}` or `{"decision":"accepted","description":"Reviewed wording"}`. Requests to OpenAI use a 20-second SDK timeout with automatic retries disabled. Missing configuration, unreadable evidence or provider failures leave the draft available for manual editing.
+
 ## 7. Running the Application
 
 After completing the dependency installation, start the backend and frontend in separate terminals.
