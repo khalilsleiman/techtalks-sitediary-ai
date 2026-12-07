@@ -13,6 +13,12 @@ from app.core.dependencies import get_current_user, require_csrf
 from app.models.defect import Defect
 from app.models.photo import Photo
 from app.models.user import User
+from app.schemas.ai_suggestion import (
+    AcceptSuggestion,
+    DiscardSuggestion,
+    SuggestionDetails,
+    SuggestionRequest,
+)
 from app.schemas.defect import (
     ApprovalRequest,
     ApprovalResponse,
@@ -23,6 +29,7 @@ from app.schemas.defect import (
 )
 from app.services.defect_approval import approve_defect
 from app.services.defect_service import save_defect
+from app.services.defect_suggestions import request_suggestion, review_suggestion
 from app.services.defect_visibility import visible_defect, visible_defects
 from app.services.photo_storage import get_photo_storage
 
@@ -165,3 +172,29 @@ def get_defect_photo(defect_id: UUID, photo_id: UUID, db: Database, user: Curren
             if exc.status_code not in (403, 404):
                 raise
     raise HTTPException(404, "Photograph not found")
+
+
+@router.post("/{defect_id}/suggestions", dependencies=[Depends(require_csrf)])
+def suggest(
+    project_id: UUID,
+    defect_id: UUID,
+    data: SuggestionRequest,
+    db: Database,
+    user: CurrentUser,
+    request_id: RequestID,
+) -> SuggestionDetails:
+    return request_suggestion(db, project_id, defect_id, user.id, request_id, data)
+
+
+@router.patch(
+    "/{defect_id}/suggestions/{suggestion_id}", dependencies=[Depends(require_csrf)]
+)
+def review(
+    project_id: UUID,
+    defect_id: UUID,
+    suggestion_id: UUID,
+    data: AcceptSuggestion | DiscardSuggestion,
+    db: Database,
+    user: CurrentUser,
+) -> DefectDetails:
+    return review_suggestion(db, project_id, defect_id, user.id, suggestion_id, data)

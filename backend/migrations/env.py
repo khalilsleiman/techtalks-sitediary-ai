@@ -10,6 +10,7 @@ from app.core.config import get_settings
 from app.core.database import Base
 
 # Import models so Alembic can discover their tables.
+from app.models.ai_suggestion import AISuggestion  # noqa: F401
 from app.models.defect import Defect  # noqa: F401
 from app.models.defect_status_history import DefectStatusHistory  # noqa: F401
 from app.models.photo import Photo  # noqa: F401
