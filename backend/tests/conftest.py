@@ -7,6 +7,7 @@ from botocore.exceptions import EndpointConnectionError
 from botocore.response import StreamingBody
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
@@ -193,3 +194,15 @@ def bucket(monkeypatch):
     photo_storage.get_photo_storage.cache_clear()
     yield fake
     photo_storage.get_photo_storage.cache_clear()
+
+
+@pytest.fixture
+def register_draft(client, bucket):
+    with Image.new("RGB", (4, 4)) as image, BytesIO() as out:
+        image.save(out, format="PNG")
+        file = ("inspection.png", out.getvalue(), "image/png")
+
+    def post(route, fields, headers):
+        return client.post(route, data=fields, files={"photos": file}, headers=headers)
+
+    return post

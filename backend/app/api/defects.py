@@ -14,11 +14,14 @@ from app.models.defect import Defect
 from app.models.photo import Photo
 from app.models.user import User
 from app.schemas.defect import (
+    ApprovalRequest,
+    ApprovalResponse,
     DefectCreate,
     DefectDetails,
     DefectEdit,
     InspectionPhotoDetails,
 )
+from app.services.defect_approval import approve_defect
 from app.services.defect_service import save_defect
 from app.services.defect_visibility import visible_defect, visible_defects
 from app.services.photo_storage import get_photo_storage
@@ -33,7 +36,9 @@ router = APIRouter(
     tags=["Defects"],
     dependencies=[Depends(prevent_caching)],
 )
-photo_router = APIRouter(prefix="/defects", tags=["Defects"])
+defect_router = APIRouter(
+    prefix="/defects", tags=["Defects"], dependencies=[Depends(prevent_caching)]
+)
 IMAGE_RESPONSES = {200: {"content": {"image/jpeg": {}, "image/png": {}}}}
 Database = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
@@ -135,7 +140,18 @@ def view_original_photo(
     )
 
 
-@photo_router.get(
+@defect_router.post("/{defect_id}/approval", dependencies=[Depends(require_csrf)])
+def approve(
+    defect_id: UUID,
+    data: ApprovalRequest,
+    db: Database,
+    user: CurrentUser,
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> ApprovalResponse:
+    return approve_defect(db, defect_id, user.id, key, data)
+
+
+@defect_router.get(
     "/{defect_id}/photos/{photo_id}",
     response_class=StreamingResponse,
     responses=IMAGE_RESPONSES,

@@ -247,6 +247,12 @@ For history and PDF generation, read the authorized defect's `photos` rows with 
 
 ---
 
+### Engineer approval (SDA-12)
+
+In an active project, expand a Draft defect and select **Review for approval**. Review its site area and original photographs, confirm the final description, optionally enter a category, and select **Approve defect**. A legacy draft without original evidence can be completed through **Edit Draft**. Manual approval works without an OpenAI key.
+
+`POST /defects/{defect_id}/approval` requires an authenticated project engineer, CSRF token, UUID `Idempotency-Key`, positive `expected_version` and nonblank `description`. A successful approval saves the confirmed text, changes Draft to Approved, and records the engineer and timestamp in the same transaction. The initial contractor assignment transition starts from Approved. If the review is stale, reload the latest defect before confirming again.
+
 ## 7. Running the Application
 
 After completing the dependency installation, start the backend and frontend in separate terminals.
