@@ -198,7 +198,7 @@ def test_project_permissions_and_csrf(client, inspection, db_session, register_d
     db_session.commit()
     assert client.post(route, json=body, headers=headers(token)).status_code == 403
     assert client.patch(record, json=edit, headers=headers(token)).status_code == 403
-    assert client.get(record).status_code == 403
+    assert client.get(record).status_code == 404
     member.active = False
     db_session.commit()
     assert client.get(route).status_code == 404
