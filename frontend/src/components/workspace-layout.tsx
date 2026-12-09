@@ -21,6 +21,10 @@ const navigationItems = [
     label: "Projects",
     href: "/projects",
   },
+  {
+    label: "My assignments",
+    href: "/assignments",
+  },
 ];
 
 const upcomingItems = [
