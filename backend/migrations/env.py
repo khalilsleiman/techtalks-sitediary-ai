@@ -11,10 +11,12 @@ from app.core.database import Base
 
 # Import models so Alembic can discover their tables.
 from app.models.defect import Defect  # noqa: F401
+from app.models.defect_assignment import DefectAssignment  # noqa: F401
 from app.models.defect_status_history import DefectStatusHistory  # noqa: F401
 from app.models.photo import Photo  # noqa: F401
 from app.models.project import Project  # noqa: F401
 from app.models.project_member import ProjectMember  # noqa: F401
+from app.models.repair_submission import RepairSubmission  # noqa: F401
 from app.models.request_receipt import RequestReceipt  # noqa: F401
 from app.models.session import UserSession  # noqa: F401
 from app.models.site_area import SiteArea  # noqa: F401
