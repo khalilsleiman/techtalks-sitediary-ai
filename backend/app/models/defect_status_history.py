@@ -22,6 +22,8 @@ class DefectStatusHistory(Base):
     __tablename__ = "defect_status_history"
     __table_args__ = (
         UniqueConstraint("defect_id", "sequence_no", name="uq_history_defect_sequence"),
+        # Replace this constraint with the repair submission FK when that table lands.
+        CheckConstraint("submission_id IS NULL", name="ck_history_pending_repair_schema"),
         CheckConstraint("sequence_no > 0", name="ck_history_sequence_positive"),
         CheckConstraint(f"new_status IN {STATUSES}", name="ck_history_new_status"),
         CheckConstraint(
@@ -72,6 +74,5 @@ class DefectStatusHistory(Base):
 
     submission_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("repair_submissions.id", ondelete="RESTRICT"),
         nullable=True,
     )
