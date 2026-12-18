@@ -108,17 +108,22 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
     setEditError("");
   }
 
+  async function loadLatestDefect(id: string) {
+    const [{ data }, latestAreas] = await Promise.all([
+      apiRequest<Defect>(`${path}/${id}`),
+      getSiteAreas(project.id),
+    ]);
+    onAreasLoaded(latestAreas);
+    setDefects((current) => current?.map((item) => item.id === data.id ? data : item) ?? null);
+    return data;
+  }
+
   async function reloadDraft() {
     if (!editor?.original || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     try {
-      const [{ data }, latestAreas] = await Promise.all([
-        apiRequest<Defect>(`${path}/${editor.original.id}`),
-        getSiteAreas(project.id),
-      ]);
-      onAreasLoaded(latestAreas);
-      setDefects((current) => (current ?? []).map((item) => item.id === data.id ? data : item));
+      const data = await loadLatestDefect(editor.original.id);
       if (data.status === "Draft") {
         setEditor({ original: data, areaId: data.area_id, description: data.description });
         setNotice(files.length
@@ -233,14 +238,14 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                   }}>
                     <summary className="cursor-pointer font-semibold">{defect.reference_code} · {defect.status}</summary>
                     <p className="mt-2 whitespace-pre-wrap break-words">{defect.description}</p>
-                    {defect.category && <p className="text-sm">Category · {defect.category}</p>}
+                    {defect.category && <p className="break-words text-sm">Category · {defect.category}</p>}
                     <p className="my-2 text-sm text-slate-600">
                       {area ? locationName(area) : defect.area_id} · {new Date(defect.created_at).toLocaleDateString()}
                     </p>
                     {expanded.has(defect.id) && <InspectionPhotos key={defect.version}
                       path={`${path}/${defect.id}/photos`} reference={defect.reference_code} />}
                     {writable && defect.status === "Draft" && !editor && !reviewId && (
-                      <div className="flex gap-4">
+                      <div className="flex flex-wrap gap-4">
                         <button className="text-sm font-semibold underline" onClick={() => open(defect)}>Edit Draft</button>
                         <button className="text-sm font-semibold underline" onClick={() => {
                           setNotice("");
@@ -249,12 +254,19 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                       </div>
                     )}
                     {writable && reviewId === defect.id && defect.status === "Draft" && (
-                      <DefectApproval key={defect.version} defect={defect} csrfToken={csrfToken}
-                        onCancel={() => setReviewId(null)}
-                        onReload={async () => {
-                          const { data } = await apiRequest<Defect>(`${path}/${defect.id}`);
-                          setDefects((current) => current?.map((item) => item.id === data.id ? data : item) ?? null);
+                      <DefectApproval key={`approval-${defect.version}`} defect={defect} csrfToken={csrfToken}
+                        onCancel={(staleReview) => {
                           setReviewId(null);
+                          if (staleReview) {
+                            setDefects(null);
+                            setRevision((value) => value + 1);
+                          }
+                        }}
+                        onReload={async () => {
+                          const data = await loadLatestDefect(defect.id);
+                          if (data.status !== "Draft" || data.version === defect.version) {
+                            setReviewId(null);
+                          }
                           setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
                         }}
                         onApproved={(result) => {

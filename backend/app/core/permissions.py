@@ -36,7 +36,11 @@ def require_project_member(
     )
 
     if for_update:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
+        # FOR NO KEY UPDATE still blocks membership changes, while allowing
+        # PostgreSQL to check a defect's foreign key to its creator during review.
+        statement = statement.with_for_update(key_share=True).execution_options(
+            populate_existing=True
+        )
 
     membership = db.scalar(statement)
 
@@ -87,7 +91,7 @@ def require_active_project(
     )
 
     if for_update:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(populate_existing=True)
 
     project = db.scalar(statement)
 
