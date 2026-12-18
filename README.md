@@ -547,6 +547,7 @@ The team follows the approved TechTalks documentation process.
 
 The primary documents are:
 
+- [SDA-10 — Defect registration](docs/SDA-10.md) covers the engineer workflow, API, migrations, screenshots and tests.
 - **Product Requirements Document (PRD):** Defines product goals, scope, features, and business rules.
 - **Technical Design Document (TDD):** Defines architecture, technology choices, interfaces, security, and technical decisions.
 - **Feature Ownership Document:** Records implementation responsibilities and collaboration arrangements.

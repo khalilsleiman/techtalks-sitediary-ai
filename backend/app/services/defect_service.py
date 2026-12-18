@@ -23,7 +23,10 @@ def project_defect(
     query = select(Defect).where(
         Defect.project_id == project_id, Defect.id == defect_id
     )
-    defect = db.scalar(query.with_for_update() if lock else query)
+    if lock:
+        # Check the locked row even when this session already loaded the draft.
+        query = query.with_for_update().execution_options(populate_existing=True)
+    defect = db.scalar(query)
     if defect is None:
         raise HTTPException(404, "Defect not found")
     return defect

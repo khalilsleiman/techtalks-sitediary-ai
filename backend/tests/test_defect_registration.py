@@ -11,7 +11,7 @@ from app.models.user import User
 from app.services import defect_service
 from app.services.audit import get_history, record_creation, record_transition
 from app.services.workflow import DefectStatus, ProjectRole
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 
 @pytest.fixture
@@ -292,3 +292,64 @@ def test_teammate_can_edit_only_drafts_and_active_projects(
         == 409
     )
     assert client.get(record).json()["version"] == 1
+
+
+def test_edit_checks_locked_row_even_when_draft_is_cached(
+    client, inspection, db_session
+):
+    project, _, area, token = inspection
+    route = f"/projects/{project.id}/defects"
+    created = client.post(
+        route,
+        json={"area_id": str(area.id), "description": "Original"},
+        headers=headers(token),
+    ).json()
+    draft = db_session.get(Defect, UUID(created["id"]))
+
+    # Simulate an intervening write without refreshing the ORM identity map.
+    db_session.execute(
+        update(Defect)
+        .where(Defect.id == draft.id)
+        .values(description="Newer edit", version=2)
+        .execution_options(synchronize_session=False)
+    )
+    assert draft.version == 1
+    response = client.patch(
+        f"{route}/{draft.id}",
+        json={"expected_version": 1, "description": "Stale edit"},
+        headers=headers(token),
+    )
+    assert response.status_code == 409
+    db_session.refresh(draft)
+    assert (draft.version, draft.description) == (2, "Newer edit")
+
+
+def test_defect_cannot_be_accessed_through_another_project(
+    client, inspection, db_session
+):
+    project, member, area, token = inspection
+    route = f"/projects/{project.id}/defects"
+    created = client.post(
+        route,
+        json={"area_id": str(area.id), "description": "Leaking pipe"},
+        headers=headers(token),
+    ).json()
+    other = Project(name="Other site", created_by=member.user_id)
+    db_session.add(other)
+    db_session.flush()
+    db_session.add(
+        ProjectMember(project_id=other.id, user_id=member.user_id, role="engineer")
+    )
+    db_session.commit()
+
+    other_route = f"/projects/{other.id}/defects"
+    assert client.get(other_route).json() == []
+    record = f"{other_route}/{created['id']}"
+    assert client.get(record).status_code == 404
+    response = client.patch(
+        record,
+        json={"expected_version": 1, "description": "Wrong project"},
+        headers=headers(token),
+    )
+    assert response.status_code == 404
+    assert client.get(f"{route}/{created['id']}").json() == created
