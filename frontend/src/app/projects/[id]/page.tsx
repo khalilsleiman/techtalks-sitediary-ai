@@ -486,7 +486,7 @@ function ProjectDetailsContent({
             </dl>
           </div>
 
-          <ProjectDefects project={project} areas={areas} />
+          <ProjectDefects project={project} areas={areas} onAreasLoaded={setAreas} />
 
           {/* Site area statistics */}
           <div className="grid gap-4 sm:grid-cols-3">
