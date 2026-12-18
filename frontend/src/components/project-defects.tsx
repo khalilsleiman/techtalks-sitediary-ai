@@ -5,7 +5,7 @@ import DefectApproval from "./defect-approval";
 import InspectionPhotos from "./inspection-photos";
 import { useAuth } from "../contexts/auth-context";
 import { ApiError, apiRequest } from "../lib/api";
-import type { ProjectListItem, SiteArea } from "../lib/projects";
+import { getSiteAreas, type ProjectListItem, type SiteArea } from "../lib/projects";
 
 type Defect = {
   id: string;
@@ -32,7 +32,11 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unable to reach the defect register.";
 }
 
-export default function ProjectDefects({ project, areas }: { project: ProjectListItem; areas: SiteArea[] }) {
+export default function ProjectDefects({ project, areas, onAreasLoaded }: {
+  project: ProjectListItem;
+  areas: SiteArea[];
+  onAreasLoaded: (areas: SiteArea[]) => void;
+}) {
   const { csrfToken } = useAuth();
   const path = `/projects/${encodeURIComponent(project.id)}/defects`;
   const [defects, setDefects] = useState<Defect[] | null>(null);
@@ -109,11 +113,17 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
     savingRef.current = true;
     setSaving(true);
     try {
-      const { data } = await apiRequest<Defect>(`${path}/${editor.original.id}`);
+      const [{ data }, latestAreas] = await Promise.all([
+        apiRequest<Defect>(`${path}/${editor.original.id}`),
+        getSiteAreas(project.id),
+      ]);
+      onAreasLoaded(latestAreas);
       setDefects((current) => (current ?? []).map((item) => item.id === data.id ? data : item));
       if (data.status === "Draft") {
         setEditor({ original: data, areaId: data.area_id, description: data.description });
-        setNotice("Latest draft loaded. Review the details before saving.");
+        setNotice(files.length
+          ? "Latest draft loaded. Review your selected photographs before saving."
+          : "Latest draft loaded. Review the details before saving.");
       } else {
         setEditor(null);
         setFiles([]);
@@ -175,11 +185,15 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
       setNotice(`${data.reference_code} saved.`);
       pending.current = null;
     } catch (error) {
-      setEditError(errorMessage(error));
-      if (error instanceof ApiError && error.status === 409) {
-        if (original && (error.detail === "The defect changed. Reload its details before editing."
-          || error.detail === "Only Draft defects can be edited")) setStale(true);
-        setRevision((value) => value + 1);
+      setNotice("");
+      setEditError(error instanceof TypeError
+        ? "Could not confirm the save. Check your connection and retry without changing the fields or files."
+        : errorMessage(error));
+      if (original && error instanceof ApiError && error.status === 409 &&
+        (error.detail === "The defect changed. Reload its details before editing."
+          || error.detail === "Only Draft defects can be edited")) {
+        // Refresh on reload or cancel. An eager list fetch can overwrite a newer reload.
+        setStale(true);
       }
     } finally {
       savingRef.current = false;
@@ -264,7 +278,7 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
           <h3 className="font-semibold">{editor.original ? `Edit ${editor.original.reference_code}` : "Register a defect"}</h3>
           <div>
             <label htmlFor="defect-site-area">Site area</label>
-            <select id="defect-site-area" required disabled={saving} value={editor.areaId} className="block w-full rounded border p-2"
+            <select id="defect-site-area" required disabled={saving || stale} value={editor.areaId} className="block w-full rounded border p-2"
               onChange={(event) => setEditor({ ...editor, areaId: event.target.value })}>
               {areas.filter((area) => area.active || area.id === editor.original?.area_id).map((area) => (
                 <option key={area.id} value={area.id}>{locationName(area)}{area.active ? "" : " (inactive)"}</option>
@@ -273,7 +287,7 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
           </div>
           <div>
             <label htmlFor="defect-description">Description</label>
-            <textarea id="defect-description" required maxLength={4000} rows={3} disabled={saving} className="block w-full rounded border p-2"
+            <textarea id="defect-description" required maxLength={4000} rows={3} readOnly={stale} disabled={saving} className="block w-full rounded border p-2"
               value={editor.description} onChange={(event) => setEditor({ ...editor, description: event.target.value })} />
           </div>
           <div>
@@ -283,27 +297,45 @@ export default function ProjectDefects({ project, areas }: { project: ProjectLis
               JPEG or PNG. Up to five per save, 10 MiB and 24 megapixels per photograph.
             </p>
             <input id="defect-photos" type="file" multiple accept="image/jpeg,image/png"
-              aria-describedby="defect-photo-limits" aria-required={!editor.original} disabled={saving || stale}
-              className="mt-2 block w-full text-sm file:mr-3 file:rounded file:border file:px-3 file:py-1"
+              aria-describedby="defect-photo-limits defect-photo-count" aria-required={!editor.original} disabled={saving || stale}
+              className="peer sr-only"
               onChange={(event) => {
                 addFiles(Array.from(event.target.files ?? []));
                 event.target.value = "";
               }} />
+            <label htmlFor="defect-photos"
+              className="mt-2 inline-block cursor-pointer rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold peer-disabled:cursor-default peer-disabled:opacity-50 peer-focus-visible:ring-2">
+              Choose photographs
+            </label>
+            <span id="defect-photo-count" aria-live="polite" className="ml-3 text-sm text-slate-600">
+              {files.length} of {maxFiles} selected
+            </span>
             {files.length > 0 && <ul aria-label="Selected photographs" className="mt-2 space-y-1 text-sm">
               {files.map((file, index) => <li key={`${index}-${file.name}`} className="flex justify-between gap-2">
                 <span className="break-all">{file.name}</span>
                 <button type="button" disabled={saving} aria-label={`Remove ${file.name}`} className="underline"
-                  onClick={() => { setFiles(files.filter((_, i) => i !== index)); setEditError(""); }}>Remove</button>
+                  onClick={() => { setFiles(files.filter((_, i) => i !== index)); if (!stale) setEditError(""); }}>Remove</button>
               </li>)}
             </ul>}
           </div>
           {editError && <p role="alert" className="text-red-700">{editError}</p>}
+          {stale && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+            Copy any unsaved text before reloading. Reload replaces the description and site area
+            and refreshes saved photographs. Selected files stay pending if the defect is still a draft.
+            Cancel discards all unsaved changes.
+          </p>}
           <div className="flex gap-4">
             {stale && <button type="button" className="underline" disabled={saving} onClick={reloadDraft}>Reload latest draft</button>}
             <button disabled={saving || stale || !csrfToken} className="rounded-lg bg-slate-900 px-4 py-2 text-white disabled:opacity-50">
               {saving ? "Saving…" : "Save Draft"}
             </button>
-            <button type="button" disabled={saving} onClick={() => setEditor(null)}>Cancel</button>
+            <button type="button" disabled={saving} onClick={() => {
+              if (stale) { setDefects(null); setRevision((value) => value + 1); }
+              setEditor(null);
+              setFiles([]);
+              setNotice("");
+              pending.current = null;
+            }}>Cancel</button>
           </div>
         </form>
       )}

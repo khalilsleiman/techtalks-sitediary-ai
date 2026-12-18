@@ -233,17 +233,9 @@ Never commit `.env`, `.env.local`, API keys, database passwords, or other secret
 
 ### Inspection photographs (SDA-11)
 
-Set `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY` in `backend/.env`. Use an Object Read & Write token scoped to the private evidence bucket. Leave the public development URL and public custom domains disabled. The frontend uses `NEXT_PUBLIC_API_URL` to reach the API. [Cloudflare R2 access keys](https://developers.cloudflare.com/r2/api/tokens/)
+New drafts require at least one inspection photograph. Engineers can append photographs when editing a draft. Each save accepts up to five still JPEG or PNG files, with limits of 10 MiB and 24 megapixels per file.
 
-Apply the database migration from `backend` with `.\.venv\Scripts\python.exe -m alembic upgrade head`. Restart the API after changing credentials. Open a project as an engineer, select **Register defect** or **Edit Draft**, add inspection photographs, and save. Expand the defect to preview the stored photographs or open one at full size.
-
-Register a defect with `POST /projects/{project_id}/defects`. Send `multipart/form-data` with `area_id`, `description`, and at least one file part named `photos`. A draft edit uses `PATCH /projects/{project_id}/defects/{defect_id}` with `expected_version`. Send multipart to append photographs or JSON to edit text and location. Existing drafts can receive their first photograph during an edit.
-
-Both writes require the session cookie, CSRF header and `X-Request-ID`. Reuse the same request ID for a retry with identical fields and files. Each save accepts up to five JPEG or PNG photographs, with limits of 10 MiB and 24 megapixels per image. The server corrects orientation and strips embedded metadata, including GPS, before it stores the full-resolution photograph. An upload error leaves the draft and its history as they were before the save.
-
-List originals at `GET /projects/{project_id}/defects/{defect_id}/photos`. Stream a full-resolution preview with `GET /defects/{defect_id}/photos/{photo_id}`. Engineers can read their project's evidence after approval or archival. Contractors can read evidence for their current assignments when SDA-14 is installed.
-
-For history and PDF generation, read the authorized defect's `photos` rows with `submission_id IS NULL`. Each row retains its uploader, timestamp, media type and immutable `storage_key`. Report code can read the key with `get_photo_storage().open(key)` and close the stream after reading. Exclude the evidence prefix from bucket expiration rules. If an interrupted upload leaves an old object, confirm that no committed photo or upload in progress uses it before removal.
+See the [SDA-11 guide](docs/SDA-11.md) for private Cloudflare R2 configuration, multipart requests, previews, conflict recovery, evidence retention and tests. Use its registration example on branches that include SDA-11.
 
 ---
 
@@ -567,6 +559,7 @@ The team follows the approved TechTalks documentation process.
 
 The primary documents are:
 
+- [SDA-10 — Defect registration](docs/SDA-10.md) covers the engineer workflow, API, migrations, screenshots and tests.
 - **Product Requirements Document (PRD):** Defines product goals, scope, features, and business rules.
 - **Technical Design Document (TDD):** Defines architecture, technology choices, interfaces, security, and technical decisions.
 - **Feature Ownership Document:** Records implementation responsibilities and collaboration arrangements.

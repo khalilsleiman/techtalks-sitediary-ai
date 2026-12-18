@@ -10,6 +10,8 @@ MAX_FILES = 5
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_PIXELS = 24_000_000
 MEDIA_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png"}
+# The zero-length end chunk has a fixed type and CRC.
+PNG_END = bytes.fromhex("00000000 49454e44 ae426082")
 
 
 @dataclass
@@ -49,6 +51,11 @@ def prepare_image(upload: UploadFile, output: BinaryIO) -> InspectionImage:
             if getattr(image, "is_animated", False):
                 raise HTTPException(415, "Select a still JPEG or PNG photograph.")
             image.verify()
+            if fmt == "PNG":
+                # Pillow stops verifying when it encounters the IEND header.
+                raw.seek(-len(PNG_END), 2)
+                if raw.read() != PNG_END:
+                    raise HTTPException(422, "A photograph is damaged or incomplete.")
         raw.seek(0)
         with Image.open(raw) as image:
             image.load()
