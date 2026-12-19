@@ -2,28 +2,25 @@
 
 **TechTalks | November 2026 | Python Development Internship**
 
-SiteDiary AI is a web-based construction defect inspection and reporting system designed to help engineers and contractors manage defects efficiently.
+SiteDiary AI helps engineers document construction defects, keep inspection photographs private and correct drafts as site conditions change.
 
-The application enables authorized engineers to register construction defects, upload photographs, assign contractors, review repair evidence, track defect status, and generate PDF reports. Optional AI assistance provides draft observations and descriptions, while engineers retain full control over final decisions.
+**Available on `dev`** — Sign in, restore a session, create projects and site areas, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. The database records a creation event for each defect.
 
-The complete defect-management workflow remains functional without AI.
-
----
+**Planned or on feature branches** — Approval, AI observations, contractor assignment and dashboards, repair verification and PDF reporting. The inspection workflow runs without an AI key.
 
 ## 1. Project Team
 
-| Name | Role |
+| Active team member | Role |
 |---|---|
-| Khalil Sleiman | Team Leader & Developer |
-| Hadi Faraj | Developer |
-| Asaad Nassar | Developer |
+| Hadi Faraj | Team Leader and Developer |
 | Karim Kanaan | Developer |
+| Asaad Nassar | Developer |
+
+Khalil Sleiman is a former team leader and contributor. He authored the original authentication, CSRF and documentation changes in [PR #8](https://github.com/khalilsleiman/techtalks-sitediary-ai/pull/8).
 
 ### Development Approach
 
-The team follows **feature-based development**.
-
-Each developer is responsible for implementing assigned features end to end, including:
+The team uses **feature-based development**. Each developer handles the following areas for their assigned features.
 
 - Frontend interfaces
 - Backend APIs and business logic
@@ -33,9 +30,7 @@ Each developer is responsible for implementing assigned features end to end, inc
 
 All developers collaborate on shared components, integration, code reviews, and troubleshooting.
 
-Feature ownership and responsibilities are documented in `docs/FEATURE_OWNERSHIP.md`.
-
----
+See [Feature ownership](docs/FEATURE_OWNERSHIP.md) for the sprint planning table.
 
 ## 2. Technology Stack
 
@@ -47,391 +42,275 @@ Feature ownership and responsibilities are documented in `docs/FEATURE_OWNERSHIP
 | ORM | SQLAlchemy 2 |
 | Database migrations | Alembic |
 | Authentication | PostgreSQL-backed server-side sessions |
+| Password hashing | Argon2id |
 | File storage | Cloudflare R2 |
-| AI integration | OpenAI API — GPT-4.1 mini |
-| PDF generation | ReportLab |
-| Backend testing | pytest, HTTPX |
-| Frontend testing | Playwright (planned) |
-| CI/CD | GitHub Actions |
-| Frontend hosting | Vercel |
-| Backend hosting | Render |
-| Database hosting | Render PostgreSQL |
+| Backend testing | pytest, HTTPX, Ruff |
+| Frontend checks | ESLint, TypeScript, Next.js build |
+| Browser regression | Playwright Core with Edge or Chrome |
 
-**Current status:** The repository contains the initialized Next.js frontend, FastAPI backend scaffold, dependency configuration, and setup automation. Authentication, database models, migrations, defect workflows, AI integration, and PDF reporting will be developed progressively.
-
----
+The backend requirements also include OpenAI and ReportLab for planned work.
 
 ## 3. Repository Structure
 
 ```text
-techtalks-sitediary-ai/
-├── .github/
-│   └── workflows/
-│
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── services/
-│   │   └── main.py
-│   ├── tests/
-│   ├── requirements.txt
-│   ├── requirements-dev.txt
-│   └── .env.example
-│
-├── frontend/
-│   ├── public/
-│   ├── src/
-│   │   └── app/
-│   ├── package.json
-│   ├── package-lock.json
-│   └── .env.example
-│
-├── docs/
-│   └── FEATURE_OWNERSHIP.md
-│
-├── setup.ps1
-├── .gitignore
-└── README.md
+backend/
+  app/                FastAPI routes, shared dependencies, models, schemas and services
+  migrations/         Alembic environment and revision history
+  tests/              PostgreSQL fixtures, API and service regressions
+  alembic.ini         Migration configuration
+  create_test_user.py Local development engineer setup
+  requirements.txt    Runtime dependencies
+  requirements-dev.txt Runtime and development dependencies
+frontend/
+  src/                Next.js pages, components and API client
+  public/             Static assets
+  package.json        Commands and dependencies
+  package-lock.json   Locked npm dependency tree
+docs/                 Ownership, SDA-10 and SDA-11 guides and screenshots
+tests/browser/        Stale draft reload regression
+.github/workflows/    Backend CI
+setup.ps1             Windows dependency installer
 ```
-
-### Folder Responsibilities
-
-| Folder | Purpose |
-|---|---|
-| `backend/app/api` | API routes and endpoints |
-| `backend/app/core` | Application configuration and shared security utilities |
-| `backend/app/models` | Database models |
-| `backend/app/schemas` | Request and response validation |
-| `backend/app/services` | Business logic and external integrations |
-| `backend/tests` | Backend automated tests |
-| `frontend/src/app` | Next.js pages, layouts, and application routes |
-| `frontend/public` | Public static assets |
-| `docs` | Technical documentation and team coordination |
-| `.github/workflows` | Automated GitHub Actions workflows |
-
-The folder structure may evolve as features are implemented.
-
----
 
 ## 4. Prerequisites
 
-Before setting up the project, each team member must install the following tools:
-
-| Tool | Requirement |
-|---|---|
-| Git | Installed and configured |
-| Python | Version 3.12 |
-| Node.js | Version 22 LTS or another compatible version |
-| npm | Installed with Node.js |
-| VS Code | Recommended |
-| PostgreSQL | Version 17, required when database-backed features are implemented |
-
-### Verify Installed Tools
-
-Open PowerShell or the VS Code terminal:
+Use Git, Windows PowerShell, Python **3.12**, Node.js **22 LTS** or compatible with npm, and PostgreSQL **17**. Start the local database service. Add the PostgreSQL command line tools to PATH if using `psql`.
 
 ```powershell
 git --version
 python --version
 node --version
 npm --version
+psql --version
 ```
 
-Ensure all commands execute successfully.
-
-**Note:** The automated setup installs project libraries, not system-level tools such as Python, Node.js, Git, or PostgreSQL.
-
----
+The setup script uses the first `python` on PATH. If that command selects a different version, select Python 3.12 in this terminal before running setup.
 
 ## 5. Quick Start — One-Command Installation
 
-The team leader has prepared an automated setup script to simplify environment configuration.
-
-Every developer follows the same process.
-
-### Step 1 — Clone the Repository
-
-Open PowerShell or the VS Code terminal:
+For a new checkout, start on the integration branch. Skip cloning if you already have a working copy.
 
 ```powershell
-git clone https://github.com/khalilsleiman/techtalks-sitediary-ai.git
-cd techtalks-sitediary-ai
+git clone --branch dev https://github.com/khalilsleiman/techtalks-sitediary-ai.git
+Set-Location techtalks-sitediary-ai
 ```
 
-GitHub access is required because the repository is private.
-
-### Step 2 — Install All Project Dependencies
-
-Run the following command from the repository root:
+From the repository root, run the installer. It creates `backend/.venv`, installs the Python requirements and runs `npm ci` with the committed lockfile.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
+.\backend\.venv\Scripts\python.exe -m pip check
 ```
 
-The setup script automatically:
-
-1. Creates a Python virtual environment in `backend/.venv`.
-2. Installs the backend Python dependencies.
-3. Installs backend development and testing libraries.
-4. Installs the frontend dependencies using npm.
-5. Uses the committed frontend lockfile to ensure consistent package versions.
-
-When successful, the terminal displays:
-
-```text
-SiteDiary AI dependencies installed successfully!
-```
-
-**Important:** Do not install individual Python or npm libraries manually unless a new dependency is required for an approved feature.
-
-When adding a dependency, update the relevant dependency manifest and commit the changes so the entire team can reproduce the environment.
-
-The setup script currently supports **Windows PowerShell**.
-
----
+Next, configure both services (section 6), provision the databases (section 7) and start the application (section 8). All PowerShell examples below start at the repository root unless indicated.
 
 ## 6. Environment Configuration
 
-Application secrets and local settings must not be committed to GitHub.
+Create local files only if missing. Compare existing files with the examples after pulling configuration changes. Keep local settings and credentials out of Git.
 
-The repository provides example environment files.
+```powershell
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+if (!(Test-Path frontend/.env.local)) { Copy-Item frontend/.env.example frontend/.env.local }
+```
 
 ### Backend Configuration
 
-From the repository root:
+Edit `backend/.env`. Replace the placeholders with your own local credentials and a long random secret. URL-encode special characters in the connection strings. Use a different secret for each environment.
 
-```powershell
-Copy-Item .\backend\.env.example .\backend\.env
+```dotenv
+DATABASE_URL=postgresql+psycopg://sitediary:DEV_PASSWORD@localhost:5432/sitediary
+TEST_DATABASE_URL=postgresql+psycopg://sitediary_tests:TEST_PASSWORD@localhost:5432/sitediary_test
+SESSION_SECRET=REPLACE_WITH_RANDOM_SECRET
+FRONTEND_ORIGIN=http://localhost:3000
+COOKIE_SECURE=false
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_BUCKET_NAME=
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4.1-mini
 ```
+
+`FRONTEND_ORIGIN` must match the browser origin exactly. Use `COOKIE_SECURE=false` only for local HTTP. Restart FastAPI after editing these settings. Leave the OpenAI key empty for the integrated features.
 
 ### Frontend Configuration
 
-```powershell
-Copy-Item .\frontend\.env.example .\frontend\.env.local
+Set the API origin in `frontend/.env.local` before starting or building Next.js.
+
+```dotenv
+NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
-Edit the generated files to match your local development environment.
-
-### Environment Variables
-
-| Variable | Purpose |
-|---|---|
-| `DATABASE_URL` | PostgreSQL connection string |
-| `SESSION_SECRET` | Secret used for session-related security |
-| `FRONTEND_ORIGIN` | Allowed frontend origin |
-| `OPENAI_API_KEY` | Backend-only OpenAI API credential |
-| `OPENAI_MODEL` | Selected AI model |
-| `R2_*` | Cloudflare R2 storage configuration |
-| `NEXT_PUBLIC_API_URL` | Frontend API base URL |
-
-Only configure external service credentials when the relevant integration is implemented and approved for use.
-
-Never commit `.env`, `.env.local`, API keys, database passwords, or other secrets.
+Use `localhost` for both services. The API client includes cookies on requests. Treat every `NEXT_PUBLIC_` value as public. Never place backend secrets in the frontend.
 
 ### Inspection photographs (SDA-11)
 
-New drafts require at least one inspection photograph. Engineers can append photographs when editing a draft. Each save accepts up to five still JPEG or PNG files, with limits of 10 MiB and 24 megapixels per file.
+New defects require at least one photograph. Configure the four backend R2 variables for a private nonproduction bucket before registering through the live API. Scope object read/write credentials to that bucket, disable public access and keep evidence out of expiration rules. Tests use an in-memory bucket.
 
-See the [SDA-11 guide](docs/SDA-11.md) for private Cloudflare R2 configuration, multipart requests, previews, conflict recovery, evidence retention and tests. Use its registration example on branches that include SDA-11.
+See the [SDA-11 guide](docs/SDA-11.md) for private Cloudflare R2 configuration, multipart requests, previews, conflict recovery, evidence retention and tests.
 
----
+## 7. Database Configuration
 
-## 7. Running the Application
+### Database Environment Separation
 
-After completing the dependency installation, start the backend and frontend in separate terminals.
+Use a local development database named `sitediary` and a dedicated disposable PostgreSQL database named **`sitediary_test`**. Check the host and port as well as the database name. Never run tests against shared, development or production data.
+
+Connect to your local instance as an administrator, for example with `psql -h localhost -U postgres -d postgres`. In psql, create any missing roles and databases once. The password prompts keep credentials out of SQL history. Match the two URLs in `backend/.env` to these settings.
+
+```sql
+CREATE ROLE sitediary LOGIN;
+\password sitediary
+CREATE DATABASE sitediary OWNER sitediary;
+CREATE ROLE sitediary_tests LOGIN;
+\password sitediary_tests
+CREATE DATABASE sitediary_test OWNER sitediary_tests;
+```
+
+Exit psql with `\q`. Run migrations from `backend` so Alembic finds its configuration and local environment.
+
+### Development migrations
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m alembic current
+```
+
+### Test migrations and safety checks
+
+In a fresh PowerShell window use the test commands below. Set `TEST_DATABASE_URL` in `backend/.env` or the shell. Alembic selects it only when `-x env=test` appears **before** the command. Application settings still require `DATABASE_URL` and `SESSION_SECRET`. In CI, set both database URLs to the isolated test database and supply a test-only secret.
+
+```powershell
+Set-Location backend
+$py = '.\.venv\Scripts\python.exe'
+& $py -m alembic -x env=test heads
+& $py -m alembic -x env=test history
+& $py -m alembic -x env=test upgrade head
+& $py -m alembic -x env=test current
+& $py -m alembic -x env=test check
+```
+
+Online test migrations and pytest check the PostgreSQL URL and verify `current_database()` equals `sitediary_test`. The test fixture uses savepoints and rolls back the outer test transaction. Keep the database disposable even with these checks.
+
+### Migration management
+
+The integrated history has one head, `ccf26b4df121` (inspection photographs), following `b2a4d6c8e0f1` (defect history). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
+
+## 8. Running the Application
 
 ### Terminal 1 — Start the Backend
 
-From the repository root:
+Create a synthetic engineer on first use. The helper requires the local `sitediary` database and prompts for a password of at least 12 characters. It leaves an existing account unchanged.
 
 ```powershell
-cd backend
+Set-Location backend
+.\.venv\Scripts\python.exe create_test_user.py
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
-The backend runs at:
-
-- API: http://localhost:8000
-- Health check: http://localhost:8000/health
-- Swagger documentation: http://localhost:8000/docs
-
-Expected health-check response:
-
-```json
-{
-  "status": "ok"
-}
-```
+Check [API health](http://localhost:8000/health) and [interactive API documentation](http://localhost:8000/docs).
 
 ### Terminal 2 — Start the Frontend
 
-Open a new terminal from the repository root:
-
 ```powershell
-cd frontend
+Set-Location frontend
 npm run dev
 ```
 
-Open:
-
-http://localhost:3000
-
-The frontend and backend currently run as separate development servers.
-
-**Note:** Starting both servers is separate from the one-command dependency installation. The application is not yet fully integrated.
-
----
-
-## 8. Database Configuration
-
-SiteDiary AI uses PostgreSQL 17.
-
-Database-backed features will require a local PostgreSQL instance or an approved shared development database.
-
-### Create a Development Database
-
-Using PostgreSQL administration tools or `psql`, create a development role and database:
-
-```sql
-CREATE USER sitediary WITH PASSWORD 'replace-with-a-strong-local-password';
-CREATE DATABASE sitediary OWNER sitediary;
-```
-
-Configure the backend `DATABASE_URL` using the corresponding credentials.
-
-Database models and Alembic migrations will be added as the relevant features are developed.
-
-**Important:** The initial FastAPI health endpoint does not require a database connection. A successful health check does not confirm PostgreSQL connectivity.
-
----
+Open [Sign in](http://localhost:3000/login) as `engineer@example.com` with the password you chose. Create a project, add a site area and register a draft using synthetic images. Refresh and verify the saved description and previews.
 
 ## 9. Testing and Quality Assurance
 
-All features must be tested before being merged into the main branch.
+### Backend tests and quality checks
 
-### Backend Tests
-
-From the repository root:
+First apply the test migrations in section 7. Use a fresh shell with the local test settings. No live R2 credentials are needed.
 
 ```powershell
-.\backend\.venv\Scripts\python.exe -m pytest backend/tests -q
+Set-Location backend
+$py = '.\.venv\Scripts\python.exe'
+& $py -m pytest -q
+& $py -m ruff check .
+& $py -m ruff format --check .
 ```
 
-### Frontend Production Build
+For focused authentication coverage, run `& $py -m pytest -q tests/test_auth.py tests/test_auth_permissions.py tests/test_write_auth.py` in the same terminal. Run the complete suite before review. Check formatting on changed files and report any existing repository-wide failures separately.
+
+### Frontend quality checks
+
+Stop the dev server before a clean install or production build. Use the local API URL from section 6.
 
 ```powershell
-cd frontend
+Set-Location frontend
+npm ci
+npm run lint
+npx tsc --noEmit
 npm run build
-```
-
-### Frontend Dependency Security Audit
-
-```powershell
-cd frontend
 npm audit
-```
-
-Production-only dependency audit:
-
-```powershell
 npm audit --omit=dev
 ```
 
-At initial setup, the production dependency audit reported zero vulnerabilities, while development-tool dependencies had outstanding high-severity advisories. These require continued review and remediation.
+Compare the complete audit with the production dependency audit. Review the dependency paths and proposed upgrades before changing the lockfile. Avoid forced upgrades.
 
-Do not run `npm audit fix --force` without reviewing the resulting dependency changes and verifying compatibility.
+### Browser testing
 
-### Browser Testing
+After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test tests/browser/sda-11-reload.cjs`. This regression intercepts API requests.
 
-Playwright is planned for end-to-end testing. Its configuration and browser dependencies will be added and verified before browser tests become part of the required workflow.
+For a full check with the local backend and isolated storage, sign in, refresh, create a project and area, save a draft with photographs, check private previews, edit and refresh again. Sign out and confirm a protected URL requires login.
 
-### Continuous Integration
+### Continuous integration
 
-GitHub Actions will be used to automate applicable tests and quality checks. Required CI checks will be expanded as the project develops.
-
----
+[Backend CI](.github/workflows/backend-ci.yml) runs on pull requests and pushes to `dev` and `main`. It provisions PostgreSQL 17, installs Python 3.12 dependencies, migrates the test database and runs pytest. Run frontend, Ruff and browser checks separately.
 
 ## 10. Git and GitHub Collaboration
 
-The team uses GitHub for source control, feature development, code review, and integration.
+### Branching strategy
 
-### Branching Strategy
-
-The `main` branch is the team's stable integration branch.
-
-Developers should not push unfinished features directly to `main`.
-
-Each developer creates a separate branch for an assigned feature.
-
-### Step 1 — Update Your Local Main Branch
+**Feature branch → `dev` → `main`**. Use `dev` for integration and `main` for releases. Keep shared history intact. Start with a clean working tree and choose a descriptive branch name for the Jira task.
 
 ```powershell
-git checkout main
-git pull origin main
+git status
+git fetch origin
+git switch dev
+git pull --ff-only origin dev
+git switch -c feature/example-task
 ```
 
-### Step 2 — Create a Feature Branch
+Review the diff, stage only the intended files, inspect `git diff --cached` and run `git diff --cached --check`. Use a conventional commit such as `fix(auth): reject expired sessions` and push the feature branch with `git push -u origin HEAD`.
 
-Example:
+### Stacked pull requests
+
+If work depends on an unmerged feature, branch from that feature and target it in the dependent PR. Record the parent PR, the intended integration order and any shared migrations. **Merging a child into its parent updates only that feature branch.** Check that the parent carries the child changes into `dev`. If the parent merged earlier, the remaining changes still need a reviewed path into `dev`.
+
+To check whether a particular commit reached `dev` with its history intact, run the following with the actual commit ID.
 
 ```powershell
-git checkout -b feature/defect-registration
+git fetch origin
+$commit = Read-Host 'Commit SHA to check'
+git merge-base --is-ancestor $commit origin/dev
+$LASTEXITCODE
 ```
 
-### Step 3 — Implement and Test the Feature
+Exit 0 confirms ancestry. Exit 1 means that commit is absent from the history. For squash or rebase merges, inspect the integrated diff and test the resulting behavior. Resolve other errors before drawing conclusions.
 
-Develop the required frontend, backend, database, and testing changes according to the approved PRD and TDD.
+### Review and integration
 
-### Step 4 — Commit Changes
+For a normal feature PR, target `dev`. On the feature branch, run `git fetch origin` and `git merge origin/dev` before final review. For a stacked PR, synchronize with its actual base. Resolve conflicts with the other contributors, rerun affected tests and push normally. Do not force-push shared branches.
 
-```powershell
-git add .
-git commit -m "feat: implement defect registration"
-```
+Include the following in the pull request.
 
-Before committing, verify that no credentials, generated environments, or unnecessary files are included.
-
-### Step 5 — Push the Feature Branch
-
-```powershell
-git push -u origin feature/defect-registration
-```
-
-### Step 6 — Create a Pull Request
-
-Open GitHub and create a pull request targeting `main`.
-
-The pull request should include:
-
-- A description of the implemented feature
-- Relevant tests and their results
-- Screenshots for user-interface changes
-- Database migration details, if applicable
-- Known limitations or integration considerations
+- The related Jira issue.
+- A description of the implemented feature.
+- Relevant technical decisions.
+- Relevant tests and their results.
+- Screenshots for user-interface changes.
+- Database migration details, if applicable.
+- Known limitations or integration considerations.
 
 Request review from at least one other team member before merging.
 
-### Branch Naming Examples
-
-```text
-feature/project-access
-feature/defect-registration
-feature/contractor-workflow
-feature/ai-assistance
-feature/pdf-reporting
-fix/defect-status
-```
-
-Branch names represent features, not permanent developer roles.
-
----
+Address review comments, resolve dependencies and check CI before merging. Confirm integration into `dev` before cleaning up a feature branch.
 
 ## 11. Adding New Dependencies
-
-All developers share the same project dependency configuration.
 
 ### Backend
 
@@ -441,28 +320,17 @@ Install and test the updated dependencies locally before committing the manifest
 
 ### Frontend
 
-When a new frontend library is required, install it using npm:
-
-```powershell
-cd frontend
-npm install package-name
-```
-
-For development-only dependencies:
-
-```powershell
-npm install -D package-name
-```
-
-Commit both `package.json` and `package-lock.json` when they change.
+Run `npm install <package-name>` from `frontend` for a runtime dependency or `npm install -D <package-name>` for development tools. Substitute the actual package name. Commit both `package.json` and `package-lock.json` when they change.
 
 ### Synchronizing Dependencies
 
-After pulling dependency changes, teammates rerun:
+After pulling dependency changes, rerun setup.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
+
+Run the command from the repository root.
 
 This keeps local environments consistent with the repository.
 
@@ -472,9 +340,10 @@ Do not commit `node_modules`, `.venv`, or other generated dependency directories
 
 ## 12. Feature Completion Requirements
 
-A feature is considered ready for review when it:
+Use this checklist before requesting review.
 
 - Meets the approved PRD and TDD requirements.
+- Satisfies the associated Jira acceptance criteria.
 - Includes the necessary frontend, backend, and database changes.
 - Validates inputs and handles errors appropriately.
 - Enforces authentication and authorization where required.
@@ -482,101 +351,112 @@ A feature is considered ready for review when it:
 - Maintains correct defect status transitions and audit history.
 - Includes relevant automated tests.
 - Passes applicable build and quality checks.
+- Includes required database migrations.
 - Is documented and submitted through a pull request.
 
-A feature is considered complete only after review, successful integration, and acceptance by the team.
+A feature is considered complete only after review, successful integration into `dev`, and acceptance by the team.
+
+### Jira Workflow
+
+The team uses Jira to manage development tasks, sprint planning, feature ownership, and progress tracking.
+
+Move issues through the standard workflow.
+
+```text
+To Do → In Progress → In Review → Done
+```
+
+Developers must keep their assigned issues updated.
+
+Move an issue to `In Review` when the implementation is ready and the corresponding pull request is available for review.
+
+Move an issue to `Done` only after the implementation has been accepted and successfully integrated.
+
+Report blockers and dependencies as early as possible.
 
 ---
 
 ## 13. Security and Privacy
 
-Security is a core requirement of SiteDiary AI.
+### Authentication and CSRF convention
 
-The implementation must enforce:
+| Operation | Required behavior |
+|---|---|
+| `GET /health` and `POST /auth/login` | Public. Login verifies credentials and account status, applies rate limits and sets a session cookie. |
+| Protected reads | Use `Depends(get_current_user)`. Send the session cookie. GET requests need no CSRF header. |
+| Project and site area creation, defect registration and draft edits | Use `Depends(get_current_user_for_write)`. Send the cookie, `X-CSRF-Token` and a UUID `X-Request-ID`. Use a new ID per operation and reuse it only for an identical retry. |
+| `POST /auth/logout` | Uses `require_csrf` and revokes the active session, clears the cookie and returns 204. |
 
-- Project-based access control for engineers and contractors.
-- Backend authorization for protected operations.
-- Secure server-side sessions and CSRF protection.
-- Private storage of defect photographs and repair evidence.
-- Backend-only access to OpenAI and storage credentials.
-- Validation of uploaded files.
-- Accurate status history and audit records.
-- Engineer review of all AI-generated suggestions.
+Login and `GET /auth/me` return the CSRF token in the **`X-CSRF-Token` response header**. Keep it in memory, recover it on reload and send it with authenticated writes. Include browser credentials on cross-origin API calls. The `sitediary_session` cookie is HttpOnly and SameSite=Lax. Sessions expire after eight hours or 30 minutes of inactivity.
+
+### Authorization and transaction safety
+
+The write dependency shares a validated session between CSRF and user checks for that request. Missing, expired or revoked sessions and inactive users yield 401. A missing or incorrect token on an active session yields 403 before session activity is refreshed or an upload is parsed.
+
+Successful authentication commits session activity before business logic. A later permission or validation failure can still leave that activity update in place. Keep pending business writes out of authentication dependencies. Apply project and role checks in the service layer and commit the domain changes, audit events and request receipt together where applicable.
+
+Creating a project requires `can_create_projects`. Site area and draft writes require active engineer membership on an active project. Enforce these checks server-side, scope queries to the project and verify evidence access before serving bytes. Contractor membership alone grants no engineer write permissions.
+
+### API errors
+
+The integrated API uses FastAPI's `detail` field, including validation error lists. TDD section 5.2 describes a `success` flag and an `error` object with `code` and `message`. Keep existing clients and tests compatible until the team agrees on a coordinated API change.
+
+### Session Security
+
+Do not store session tokens in browser local storage or expose them to frontend JavaScript.
+
+Production cookies must use secure HTTPS configuration.
+
+Sensitive authentication information must not be written to application logs.
+
+### AI and Data Privacy
 
 AI assistance must remain optional and must never automatically approve or verify construction repairs.
 
+Engineers retain responsibility for reviewing AI-generated suggestions and making final decisions.
+
 Use synthetic project data and photographs during development unless appropriate authorization and privacy safeguards are established.
+
+Never upload confidential construction information or personal data to external services without authorization.
 
 ---
 
 ## 14. Common Problems and Solutions
 
-| Problem | Recommended Action |
+| Symptom | Check |
 |---|---|
-| Python version is incorrect | Install Python 3.12 and verify `python --version` |
-| Node.js is missing | Install a compatible Node.js version |
-| PowerShell blocks scripts | Use the documented `powershell -ExecutionPolicy Bypass -File .\setup.ps1` command |
-| `package.json` is missing | Confirm the complete frontend folder was cloned |
-| `npm ci` fails | Check the committed `package-lock.json` and npm error output |
-| Backend dependencies are missing | Rerun `setup.ps1` from the repository root |
-| Port 3000 or 8000 is occupied | Stop the conflicting process or configure an alternative port |
-| PostgreSQL connection fails | Verify the database service, credentials, and connection URL |
-| Frontend cannot reach the API | Check that FastAPI is running and review API/CORS configuration |
-| Git push is rejected | Pull or fetch remote changes and resolve conflicts without force-pushing |
-| API key is missing | Request approved credentials securely from the team leader |
-
-For unresolved setup problems, share the relevant terminal error with the team, excluding secrets.
-
----
+| Wrong Python or missing packages | Check `python --version`, rerun setup with Python 3.12 and invoke the virtual environment executable directly. |
+| Database connection fails | Verify the local service, port, roles, URL encoding and working directory. Shell variables override file settings. |
+| Test database rejected or tables missing | Check `TEST_DATABASE_URL` and the actual server. Apply the test migrations from section 7. Keep all safety checks enabled. |
+| More than one Alembic head | Inspect history and coordinate migration parents before integration. |
+| Browser cannot reach the API | Check `/health`, `FRONTEND_ORIGIN` and `NEXT_PUBLIC_API_URL`. Restart both servers and rebuild after public variable changes. |
+| Login disappears on refresh | Use matching hostnames, credentials on fetch and local HTTP cookie settings. Sign in again if expired. |
+| Write returns 403 or 422 | Recover the token from `/auth/me`, verify roles and supply the required UUID and fields. Registration needs multipart photographs. |
+| Edit returns 409 | Preserve unsaved text, use **Reload Latest Draft** and reconcile the version and changes before saving. |
+| Upload returns 503 | Check private bucket settings and backend credentials in the [photo guide](docs/SDA-11.md). |
+| Frontend dependency mismatch | Stop Next.js and run `npm ci` from `frontend` using the committed lockfile. |
 
 ## 15. Deployment
 
-The planned production infrastructure is:
+The planned deployment uses Vercel for the frontend, Render for the API and PostgreSQL, and private Cloudflare R2 storage. Verify HTTPS, secure cookies, browser site and origin settings, secret management, migrations, login throttling, project authorization, private uploads, logging and end-to-end access before release.
 
-| Service | Platform |
-|---|---|
-| Frontend | Vercel |
-| Backend | Render |
-| Database | Render PostgreSQL |
-| Private file storage | Cloudflare R2 |
-| AI processing | OpenAI API |
-
-Deployment configuration, production authentication, HTTPS cookies, CSRF protection, authorization, file-storage security, and service limits must be reviewed and tested before production use.
-
-The current repository is a development scaffold and is not production-ready.
-
----
+**SDA-21** covers trusted reverse proxy configuration. Login currently uses `request.client.host`. Verify the Render forwarding chain and trusted proxy addresses before relying on forwarded client IPs for rate limits. Never accept arbitrary client-supplied forwarding headers.
 
 ## 16. Project Documentation
 
-The team follows the approved TechTalks documentation process.
-
-The primary documents are:
-
 - [SDA-10 — Defect registration](docs/SDA-10.md) covers the engineer workflow, API, migrations, screenshots and tests.
-- **Product Requirements Document (PRD):** Defines product goals, scope, features, and business rules.
-- **Technical Design Document (TDD):** Defines architecture, technology choices, interfaces, security, and technical decisions.
-- **Feature Ownership Document:** Records implementation responsibilities and collaboration arrangements.
-- **README.md:** Provides development setup, installation, testing, and collaboration instructions.
-
-All implementation changes must remain consistent with the approved project requirements.
-
----
+- [SDA-11 — Inspection photographs](docs/SDA-11.md) covers evidence handling, private storage, screenshots and conflict recovery.
+- [Feature ownership](docs/FEATURE_OWNERSHIP.md) records responsibilities agreed at sprint planning.
+- The Product Requirements Document (PRD) and Technical Design Document (TDD) in Notion define scope, acceptance criteria, architecture, interfaces and security decisions. Record major changes there before integration.
+- Jira tracks sprint work and dependencies. Sprint reports summarize progress, blockers and priorities.
 
 ## 17. Team Communication
 
-All team members are expected to:
+Keep Jira updated, flag blockers early and coordinate changes to shared routes, migrations and security controls. Review teammates' pull requests and record decisions that affect integration.
 
-- Communicate progress and blockers clearly.
-- Coordinate changes to shared components.
-- Keep feature branches up to date.
-- Review teammates' pull requests.
-- Document important implementation decisions.
-- Raise integration or security issues early.
+**Team Leader** — Hadi Faraj
 
-**Team Leader:** Khalil Sleiman
-
-**Repository:** https://github.com/khalilsleiman/techtalks-sitediary-ai
+**Repository** — https://github.com/khalilsleiman/techtalks-sitediary-ai
 
 ---
 

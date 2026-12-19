@@ -1,4 +1,6 @@
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from unittest.mock import patch
 from uuid import UUID, uuid4
 
 import pytest
@@ -6,12 +8,14 @@ from PIL import Image
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, OperationalError
 
+from app.core import dependencies
 from app.models.defect import Defect
 from app.models.defect_status_history import DefectStatusHistory
 from app.models.photo import Photo
 from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.request_receipt import RequestReceipt
+from app.models.session import UserSession
 from app.schemas.defect import DefectDetails
 from app.services.audit import record_transition
 from app.services.idempotency_service import generate_payload_hash
@@ -408,3 +412,71 @@ def test_lost_commit_acknowledgement_preserves_photos_on_retry(
     photo = db_session.scalars(select(Photo)).one()
     assert photo.storage_key in bucket.objects
     assert str(photo.defect_id) == retry.json()["id"]
+
+
+def test_upload_shares_session_validation_and_refresh(
+    client, draft, bucket, db_session
+):
+    route, fields, headers = draft
+    session = db_session.scalar(select(UserSession))
+    previous = datetime.now(UTC) - timedelta(minutes=10)
+    session.created_at = previous
+    session.last_seen_at = previous
+    db_session.commit()
+    # The route and multipart parser each need the same authenticated engineer.
+    with (
+        patch.object(
+            dependencies, "get_active_session", wraps=dependencies.get_active_session
+        ) as lookup,
+        patch.object(
+            dependencies,
+            "refresh_session_activity",
+            wraps=dependencies.refresh_session_activity,
+        ) as refresh,
+    ):
+        response = client.post(
+            route, data=fields, files=[file_part(image_bytes())], headers=headers
+        )
+    assert response.status_code == 201
+    assert lookup.call_count == 1
+    assert refresh.call_count == 1
+    db_session.refresh(session)
+    assert session.last_seen_at > previous
+
+
+def test_cross_session_token_cannot_edit_or_append_photos(
+    client, draft, test_user, db_session, bucket
+):
+    path, fields, initial_headers = draft
+    first_token = initial_headers["X-CSRF-Token"]
+    created = client.post(
+        path, data=fields, files=[file_part(image_bytes())], headers=initial_headers
+    ).json()
+    record = f"{path}/{created['id']}"
+    original = dict(bucket.objects)
+    login = client.post(
+        "/auth/login",
+        json={"email": test_user["email"], "password": test_user["password"]},
+    )
+    assert login.status_code == 200
+    assert login.headers["X-CSRF-Token"] != first_token
+    headers = {**initial_headers, "X-Request-ID": str(uuid4())}
+    result = client.patch(
+        record,
+        headers=headers,
+        data={"expected_version": "1", "description": "Rejected edit"},
+        files=[file_part(image_bytes(color="blue"))],
+    )
+    assert result.status_code == 403
+    assert bucket.writes == 1 and bucket.objects == original
+    assert len(db_session.scalars(select(Photo)).all()) == 1
+    assert db_session.get(Defect, UUID(created["id"])).version == 1
+    assert (
+        db_session.scalar(
+            select(RequestReceipt).where(
+                RequestReceipt.request_id == UUID(headers["X-Request-ID"])
+            )
+        )
+        is None
+    )
+    assert client.get(record).json() == created

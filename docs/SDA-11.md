@@ -1,6 +1,6 @@
 # SDA-11 · Defect photographs
 
-Engineers attach inspection evidence when registering a defect or editing a draft. **Registration requires at least one photograph.** This is the SDA-11 rule in the README, form, API and tests. The [SDA-10 guide](SDA-10.md) describes the earlier text-only registration contract. Existing drafts remain readable and editable and may receive their first photo later.
+Engineers attach inspection evidence when registering a defect or editing a draft. **Registration requires at least one photograph.** The [SDA-10 guide](SDA-10.md) covers the register, project permissions and draft versions. Existing drafts remain readable and editable and may receive their first photo later.
 
 ## Workflow
 
@@ -36,7 +36,7 @@ From `backend`, run `.\.venv\Scripts\python.exe -m alembic upgrade head` before 
 
 ## Access and API
 
-Sign in via `POST /auth/login` and retain the HttpOnly session cookie. Obtain `X-CSRF-Token` from the login response or `GET /auth/me`. Writes require that token, an active engineer membership, an active project and a fresh UUID `X-Request-ID`. The API checks project membership and the defect/photo relationship before opening storage. Engineers can view their project's saved evidence after approval or archival. The existing contractor read path requires a current assignment and the separately deployed assignment table.
+Sign in via `POST /auth/login` and retain the HttpOnly session cookie. Obtain `X-CSRF-Token` from the login response or `GET /auth/me`. Writes require that token, an active engineer membership, an active project and a fresh UUID `X-Request-ID`. The API checks project membership and the defect/photo relationship before opening storage. Engineers can view their project's saved evidence after archival. Contractor reads require a current assignment and the assignment table from separate work. The integrated migrations do not create that table.
 
 | Method and path | Contract |
 | --- | --- |

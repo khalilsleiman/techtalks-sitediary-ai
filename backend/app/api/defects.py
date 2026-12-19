@@ -9,7 +9,7 @@ from starlette.background import BackgroundTask
 
 from app.api.defect_uploads import DraftWrite, draft_body, draft_request_docs
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_csrf
+from app.core.dependencies import get_current_user, get_current_user_for_write
 from app.models.defect import Defect
 from app.models.photo import Photo
 from app.models.user import User
@@ -37,19 +37,19 @@ photo_router = APIRouter(prefix="/defects", tags=["Defects"])
 IMAGE_RESPONSES = {200: {"content": {"image/jpeg": {}, "image/png": {}}}}
 Database = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
+WriteUser = Annotated[User, Depends(get_current_user_for_write)]
 RequestID = Annotated[UUID, Header(alias="X-Request-ID")]
 
 
 @router.post(
     "",
     status_code=201,
-    dependencies=[Depends(require_csrf)],
     openapi_extra=draft_request_docs(DefectCreate),
 )
 def register(
     project_id: UUID,
     db: Database,
-    user: CurrentUser,
+    user: WriteUser,
     request_id: RequestID,
     draft: Annotated[DraftWrite, Depends(draft_body(DefectCreate))],
 ) -> DefectDetails:
@@ -73,14 +73,13 @@ def get_defect(project_id: UUID, defect_id: UUID, db: Database, user: CurrentUse
 
 @router.patch(
     "/{defect_id}",
-    dependencies=[Depends(require_csrf)],
     openapi_extra=draft_request_docs(DefectEdit),
 )
 def edit_draft(
     project_id: UUID,
     defect_id: UUID,
     db: Database,
-    user: CurrentUser,
+    user: WriteUser,
     request_id: RequestID,
     draft: Annotated[DraftWrite, Depends(draft_body(DefectEdit))],
 ) -> DefectDetails:
