@@ -1,7 +1,8 @@
+from datetime import timedelta
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,7 @@ from app.services.ai_observations import UNAVAILABLE, generate_observation
 from app.services.defect_service import project_defect
 
 limiter = SlidingWindowLimiter()
+PENDING_WINDOW = timedelta(minutes=2)
 
 
 def editable_draft(
@@ -87,6 +89,20 @@ def request_suggestion(
     )
     if photo is None:
         raise HTTPException(404, "Original inspection photograph not found.")
+    # The project lock serializes reservations, including requests from other
+    # tabs with a fresh ID. Bound the wait if a worker exits during external I/O.
+    pending = select(AISuggestion.id).where(
+        AISuggestion.requested_by == user_id,
+        AISuggestion.defect_id == defect_id,
+        AISuggestion.photo_id == photo.id,
+        AISuggestion.draft_version == defect.version,
+        AISuggestion.state == "pending",
+        AISuggestion.created_at >= func.now() - PENDING_WINDOW,
+    )
+    if db.scalar(select(pending.exists())):
+        raise HTTPException(
+            409, "Observations for this photograph are already being generated."
+        )
     limiter.check_limits(
         ((str(user_id), 5),),
         "Too many AI requests. Try again in a minute or continue manually.",

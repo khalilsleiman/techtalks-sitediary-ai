@@ -1,14 +1,17 @@
 import base64
 import json
 from contextlib import closing
+from io import BytesIO
 
 from botocore.exceptions import BotoCoreError
 from fastapi import HTTPException
 from openai import OpenAI, OpenAIError
-from openai.types.chat import ChatCompletion
+from openai.types.chat import ChatCompletion, ChatCompletionMessage
+from openai.types.chat.chat_completion import Choice
 
 from app.core.config import get_settings
 from app.schemas.ai_suggestion import ObservationText
+from app.services.inspection_images import sanitize_image
 from app.services.photo_storage import get_photo_storage
 
 UNAVAILABLE = (
@@ -32,7 +35,13 @@ def generate_observation(
             image = stream.read(MAX_IMAGE_BYTES + 1)
         if not image or len(image) > MAX_IMAGE_BYTES:
             raise ValueError("Unsupported image size")
-        encoded = base64.b64encode(image).decode("ascii")
+        # Validate the stored object at the point it crosses the provider boundary.
+        # Older objects may predate SDA-11's upload-time metadata removal.
+        with BytesIO(image) as raw, BytesIO() as clean:
+            sanitize_image(raw, clean, media_type)
+            if clean.getbuffer().nbytes > MAX_IMAGE_BYTES:
+                raise ValueError("Unsupported image size")
+            encoded = base64.b64encode(clean.getbuffer()).decode("ascii")
         with OpenAI(
             api_key=settings.openai_api_key, timeout=20.0, max_retries=0
         ) as client:
@@ -60,13 +69,18 @@ def generate_observation(
                     },
                 ],
             )
-        if not isinstance(result, ChatCompletion) or not result.choices:
+        if (
+            not isinstance(result, ChatCompletion)
+            or not isinstance(result.choices, list)
+            or len(result.choices) != 1
+        ):
             raise ValueError("Missing suggestion")
         choice = result.choices[0]
         if (
-            not choice.message
+            not isinstance(choice, Choice)
+            or not isinstance(choice.message, ChatCompletionMessage)
             or choice.finish_reason != "stop"
-            or not choice.message.content
+            or not isinstance(choice.message.content, str)
             or choice.message.refusal
         ):
             raise ValueError("Incomplete suggestion")

@@ -246,12 +246,15 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                       path={`${path}/${defect.id}/photos`} reference={defect.reference_code}
                       suggestions={writable && defect.status === "Draft" && !editor && !reviewId ? {
                         path: `${path}/${defect.id}/suggestions`, version: defect.version,
-                        onReviewed: (updated) => {
+                        onAccepted: (updated) => {
                           setDefects((current) => current?.map((item) => item.id === updated.id && updated.version >= item.version
                             ? { ...item, ...updated } : item) ?? null);
                           if (updated.version > defect.version) setNotice(`${defect.reference_code} draft description saved.`);
                         },
-                        onReload: () => setRevision((n) => n + 1),
+                        onReload: async () => {
+                          const data = await loadLatestDefect(defect.id);
+                          setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
+                        },
                       } : undefined} />}
                     {writable && defect.status === "Draft" && !editor && !reviewId && (
                       <div className="flex flex-wrap gap-4">

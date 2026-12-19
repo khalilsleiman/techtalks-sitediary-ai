@@ -247,6 +247,8 @@ In an active project, expand a Draft defect and select **Review for approval**. 
 
 ### Optional AI observations (SDA-13)
 
+See the [SDA-13 guide](docs/SDA-13.md) for photo privacy, API examples, engineer review, retries, manual fallback and tests.
+
 Apply the database migrations from `backend` with `python -m alembic upgrade head`. To enable generation, set `OPENAI_API_KEY` in the backend environment and restart the API. `OPENAI_MODEL` defaults to `gpt-4.1-mini` and can be set to a vision model supporting JSON output. Leave the key empty for manual operation.
 
 Sign in as a project engineer, expand a saved Draft with original JPEG or PNG evidence, and open **AI observations (optional)**. Select an original photograph and choose **Generate observations**. The backend sends the selected metadata-stripped photograph and saved defect description to OpenAI. The form displays observations, an optional category, and editable proposed wording. **Accept and save draft text** applies only the reviewed description. **Discard suggestion** preserves the existing description. Approval remains a separate action.
