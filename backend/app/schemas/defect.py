@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Self
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from pydantic import (
@@ -17,6 +17,35 @@ Description = Annotated[
         strip_whitespace=True, min_length=1, max_length=4000, pattern=r"^[^\x00]*$"
     ),
 ]
+
+
+class ApprovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_version: Annotated[int, Field(strict=True, gt=0)]
+    description: Description
+    category: (
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, min_length=1, pattern=r"^[^\x00]*$"
+            ),
+        ]
+        | None
+    ) = None
+
+
+class ApprovedDefect(BaseModel):
+    defect_id: UUID
+    description: str
+    category: str | None
+    status: Literal["Approved"]
+    version: int
+
+
+class ApprovalResponse(BaseModel):
+    success: Literal[True] = True
+    data: ApprovedDefect
 
 
 class DefectCreate(BaseModel):
@@ -56,6 +85,7 @@ class DefectDetails(BaseModel):
     created_by: UUID
     created_at: datetime
     description: str
+    category: str | None = None
     status: str
     version: int
 
