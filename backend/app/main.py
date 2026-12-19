@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
+from app.api.defects import photo_router
+from app.api.defects import router as defects_router
 from app.api.projects import router as projects_router
 from app.core.config import get_settings
 
@@ -38,6 +40,8 @@ app.add_middleware(
 # API routers
 app.include_router(auth_router)
 app.include_router(projects_router)
+app.include_router(defects_router)
+app.include_router(photo_router)
 
 
 @app.get("/health")
