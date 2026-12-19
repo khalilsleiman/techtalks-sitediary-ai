@@ -29,13 +29,19 @@ def prepare_image(upload: UploadFile, output: BinaryIO) -> InspectionImage:
     raw = upload.file
     digest = file_digest(raw, "sha256").hexdigest()
     raw.seek(0)
+    media_type = sanitize_image(raw, output, upload.content_type)
+    return InspectionImage(output, media_type, digest)
+
+
+def sanitize_image(raw: BinaryIO, output: BinaryIO, content_type: str | None) -> str:
+    """Decode and re-encode a size-bounded upload or stored inspection image."""
     try:
         with Image.open(raw) as image:
             fmt = image.format
             if fmt not in MEDIA_TYPES:
                 raise HTTPException(415, "Select JPEG or PNG photographs.")
             media_type = MEDIA_TYPES[fmt]
-            if upload.content_type not in (
+            if content_type not in (
                 None,
                 "",
                 "application/octet-stream",
@@ -83,4 +89,4 @@ def prepare_image(upload: UploadFile, output: BinaryIO) -> InspectionImage:
         raise HTTPException(422, "A photograph is damaged or incomplete.") from None
 
     output.seek(0)
-    return InspectionImage(output, media_type, digest)
+    return media_type
