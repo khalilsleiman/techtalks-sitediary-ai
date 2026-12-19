@@ -1,11 +1,15 @@
-from uuid import UUID
+from collections.abc import Sequence
+from contextlib import ExitStack
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.permissions import require_active_project, require_project_engineer
 from app.models.defect import Defect, reference_numbers
+from app.models.photo import Photo
 from app.models.site_area import SiteArea
 from app.schemas.defect import DefectCreate, DefectDetails, DefectEdit
 from app.services.audit import record_creation
@@ -14,6 +18,8 @@ from app.services.idempotency_service import (
     generate_payload_hash,
     reserve_request,
 )
+from app.services.inspection_images import InspectionImage
+from app.services.photo_storage import get_photo_storage
 from app.services.workflow import ProjectRole
 
 
@@ -54,6 +60,7 @@ def save_defect(
     data: DefectCreate | DefectEdit,
     *,
     defect_id: UUID | None = None,
+    photos: Sequence[InspectionImage] = (),
 ) -> DefectDetails:
     try:
         member = require_project_engineer(db, project_id, user_id, for_update=True)
@@ -63,6 +70,8 @@ def save_defect(
             "defect": str(defect_id) if defect_id else None,
             **data.model_dump(mode="json", exclude_unset=True),
         }
+        if photos:
+            payload["photos"] = [image.input_hash for image in photos]
         fingerprint = generate_payload_hash("register_or_edit_defect", payload)
         receipt = reserve_request(db, user_id, request_id, fingerprint)
         if receipt is not None:
@@ -71,6 +80,10 @@ def save_defect(
 
         if isinstance(data, DefectCreate):
             require_active_area(db, project_id, data.area_id)
+            if not photos:
+                raise HTTPException(
+                    422, "Add at least one inspection photograph to register a defect."
+                )
             number = db.scalar(select(reference_numbers.next_value()))
             defect = Defect(
                 project_id=project_id,
@@ -99,8 +112,42 @@ def save_defect(
         if isinstance(data, DefectCreate):
             record_creation(db, defect, user_id, ProjectRole(member.role))
         result = DefectDetails.model_validate(defect)
-        complete_request(db, user_id, request_id, result.model_dump(mode="json"))
-        db.commit()
+        with ExitStack() as cleanup:
+            if photos:
+                storage = get_photo_storage()
+                for image in photos:
+                    photo_id = uuid4()
+                    extension = "jpg" if image.media_type == "image/jpeg" else "png"
+                    key = f"projects/{project_id}/defects/{defect.id}/original/{photo_id}.{extension}"
+                    cleanup.callback(storage.discard_uncommitted, key)
+                    storage.put(key, image.media_type, image.body)
+                    db.add(
+                        Photo(
+                            id=photo_id,
+                            defect_id=defect.id,
+                            uploaded_by=user_id,
+                            storage_key=key,
+                            media_type=image.media_type,
+                        )
+                    )
+            complete_request(db, user_id, request_id, result.model_dump(mode="json"))
+            try:
+                db.commit()
+            except IntegrityError:
+                # PostgreSQL rejected the transaction, including the photo rows.
+                raise HTTPException(
+                    503, "The draft could not be saved. Please retry."
+                ) from None
+            except Exception as exc:
+                # A lost COMMIT acknowledgement may mean the rows are durable.
+                # Preserve their evidence until the outcome can be reconciled.
+                cleanup.pop_all()
+                if isinstance(exc, DBAPIError):
+                    raise HTTPException(
+                        503, "Save could not be confirmed. Retry without changing the draft."
+                    ) from None
+                raise
+            cleanup.pop_all()
         return result
     except Exception:
         db.rollback()

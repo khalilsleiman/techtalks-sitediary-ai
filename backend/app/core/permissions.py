@@ -36,7 +36,7 @@ def require_project_member(
     )
 
     if for_update:
-        statement = statement.with_for_update()
+        statement = statement.with_for_update().execution_options(populate_existing=True)
 
     membership = db.scalar(statement)
 

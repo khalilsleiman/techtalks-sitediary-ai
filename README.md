@@ -225,11 +225,17 @@ Edit the generated files to match your local development environment.
 | `OPENAI_API_KEY` | Backend-only OpenAI API credential |
 | `OPENAI_MODEL` | Selected AI model |
 | `R2_*` | Cloudflare R2 storage configuration |
-| `NEXT_PUBLIC_API_BASE_URL` | Frontend API base URL |
+| `NEXT_PUBLIC_API_URL` | Frontend API base URL |
 
 Only configure external service credentials when the relevant integration is implemented and approved for use.
 
 Never commit `.env`, `.env.local`, API keys, database passwords, or other secrets.
+
+### Inspection photographs (SDA-11)
+
+New drafts require at least one inspection photograph. Engineers can append photographs when editing a draft. Each save accepts up to five still JPEG or PNG files, with limits of 10 MiB and 24 megapixels per file.
+
+See the [SDA-11 guide](docs/SDA-11.md) for private Cloudflare R2 configuration, multipart requests, previews, conflict recovery, evidence retention and tests. Use its registration example on branches that include SDA-11.
 
 ---
 

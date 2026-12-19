@@ -1,17 +1,26 @@
 import os
+from io import BytesIO
+from uuid import UUID
 
 import pytest
+from botocore.exceptions import EndpointConnectionError
+from botocore.response import StreamingBody
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
-from app.core.rate_limiter import login_rate_limiter
+from app.core.rate_limiter import login_rate_limiter, upload_rate_limiter
 from app.core.security import hash_password
 from app.main import app
+from app.models.project import Project
+from app.models.project_member import ProjectMember
+from app.models.site_area import SiteArea
 from app.models.user import User
+from app.services import photo_storage
 
 load_dotenv()
 
@@ -119,10 +128,68 @@ def test_user(db_session):
 
 
 @pytest.fixture(autouse=True)
-def reset_login_rate_limiter():
+def reset_rate_limiters():
     login_rate_limiter.reset()
+    upload_rate_limiter.reset()
+    yield
+    login_rate_limiter.reset()
+    upload_rate_limiter.reset()
 
-    try:
-        yield
-    finally:
-        login_rate_limiter.reset()
+
+@pytest.fixture
+def inspection(client, test_user, db_session):
+    user_id = UUID(test_user["id"])
+    project = Project(name="Block A inspection", created_by=user_id)
+    db_session.add(project)
+    db_session.flush()
+    member = ProjectMember(project_id=project.id, user_id=user_id, role="engineer")
+    area = SiteArea(project_id=project.id, building="East block")
+    db_session.add_all([member, area])
+    db_session.commit()
+    login = client.post(
+        "/auth/login",
+        json={"email": test_user["email"], "password": test_user["password"]},
+    )
+    assert login.status_code == 200
+    return project, member, area, login.headers["X-CSRF-Token"]
+
+
+class InspectionBucket:
+    def __init__(self):
+        self.objects = {}
+        self.writes = 0
+        self.fail_at = None
+        self.reads = 0
+
+    def put_object(self, *, Bucket, Key, ContentType, Body):
+        assert Bucket == "inspection-test"
+        self.objects[Key] = Body.read()
+        self.writes += 1
+        if self.writes == self.fail_at:
+            # R2 may already have the object when a response is lost.
+            raise EndpointConnectionError(endpoint_url="test")
+
+    def get_object(self, *, Bucket, Key):
+        self.reads += 1
+        data = self.objects[Key]
+        return {"Body": StreamingBody(BytesIO(data), len(data))}
+
+    def delete_object(self, *, Bucket, Key):
+        self.objects.pop(Key, None)
+
+
+@pytest.fixture
+def bucket(monkeypatch):
+    fake = InspectionBucket()
+    settings = get_settings()
+    for field, value in {
+        "r2_account_id": "testing",
+        "r2_bucket_name": "inspection-test",
+        "r2_access_key_id": "test",
+        "r2_secret_access_key": "test",
+    }.items():
+        monkeypatch.setattr(settings, field, value)
+    monkeypatch.setattr(photo_storage.boto3, "client", lambda *args, **kwargs: fake)
+    photo_storage.get_photo_storage.cache_clear()
+    yield fake
+    photo_storage.get_photo_storage.cache_clear()
