@@ -9,4 +9,10 @@ The team works **feature by feature**, not by technical layer. Each feature owne
 | Contractor assignment and repair verification | Assign at sprint planning | Assign at sprint planning |
 | Optional AI assistance and PDF reports | Assign at sprint planning | Assign at sprint planning |
 
-Team: Khalil Sleiman (lead), Hadi Faraj, Asaad Nassar, Karim Kanaan.
+## Active team
+
+- Hadi Faraj — Team Leader and Developer
+- Karim Kanaan — Developer
+- Asaad Nassar — Developer
+
+Khalil Sleiman is a former team leader and contributor. He authored the original authentication and CSRF improvements in [PR #8](https://github.com/khalilsleiman/techtalks-sitediary-ai/pull/8).
