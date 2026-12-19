@@ -15,7 +15,7 @@ from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import ClientDisconnect
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user_for_write
 from app.core.permissions import require_project_engineer
 from app.core.rate_limiter import upload_rate_limiter
 from app.models.user import User
@@ -129,7 +129,7 @@ def draft_body(schema: DraftSchema):
     async def parse(
         request: Request,
         project_id: UUID,
-        user: Annotated[User, Depends(get_current_user)],
+        user: Annotated[User, Depends(get_current_user_for_write)],
         db: Annotated[Session, Depends(get_db)],
     ):
         media = (

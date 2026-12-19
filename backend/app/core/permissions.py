@@ -91,7 +91,9 @@ def require_active_project(
     )
 
     if for_update:
-        statement = statement.with_for_update().execution_options(populate_existing=True)
+        statement = statement.with_for_update().execution_options(
+            populate_existing=True
+        )
 
     project = db.scalar(statement)
 

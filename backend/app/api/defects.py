@@ -9,7 +9,7 @@ from starlette.background import BackgroundTask
 
 from app.api.defect_uploads import DraftWrite, draft_body, draft_request_docs
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_csrf
+from app.core.dependencies import get_current_user, get_current_user_for_write
 from app.models.defect import Defect
 from app.models.photo import Photo
 from app.models.user import User
@@ -49,19 +49,19 @@ defect_router = APIRouter(
 IMAGE_RESPONSES = {200: {"content": {"image/jpeg": {}, "image/png": {}}}}
 Database = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
+WriteUser = Annotated[User, Depends(get_current_user_for_write)]
 RequestID = Annotated[UUID, Header(alias="X-Request-ID")]
 
 
 @router.post(
     "",
     status_code=201,
-    dependencies=[Depends(require_csrf)],
     openapi_extra=draft_request_docs(DefectCreate),
 )
 def register(
     project_id: UUID,
     db: Database,
-    user: CurrentUser,
+    user: WriteUser,
     request_id: RequestID,
     draft: Annotated[DraftWrite, Depends(draft_body(DefectCreate))],
 ) -> DefectDetails:
@@ -85,14 +85,13 @@ def get_defect(project_id: UUID, defect_id: UUID, db: Database, user: CurrentUse
 
 @router.patch(
     "/{defect_id}",
-    dependencies=[Depends(require_csrf)],
     openapi_extra=draft_request_docs(DefectEdit),
 )
 def edit_draft(
     project_id: UUID,
     defect_id: UUID,
     db: Database,
-    user: CurrentUser,
+    user: WriteUser,
     request_id: RequestID,
     draft: Annotated[DraftWrite, Depends(draft_body(DefectEdit))],
 ) -> DefectDetails:
@@ -147,12 +146,12 @@ def view_original_photo(
     )
 
 
-@defect_router.post("/{defect_id}/approval", dependencies=[Depends(require_csrf)])
+@defect_router.post("/{defect_id}/approval")
 def approve(
     defect_id: UUID,
     data: ApprovalRequest,
     db: Database,
-    user: CurrentUser,
+    user: WriteUser,
     key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> ApprovalResponse:
     return approve_defect(db, defect_id, user.id, key, data)
@@ -174,27 +173,25 @@ def get_defect_photo(defect_id: UUID, photo_id: UUID, db: Database, user: Curren
     raise HTTPException(404, "Photograph not found")
 
 
-@router.post("/{defect_id}/suggestions", dependencies=[Depends(require_csrf)])
+@router.post("/{defect_id}/suggestions")
 def suggest(
     project_id: UUID,
     defect_id: UUID,
     data: SuggestionRequest,
     db: Database,
-    user: CurrentUser,
+    user: WriteUser,
     request_id: RequestID,
 ) -> SuggestionDetails:
     return request_suggestion(db, project_id, defect_id, user.id, request_id, data)
 
 
-@router.patch(
-    "/{defect_id}/suggestions/{suggestion_id}", dependencies=[Depends(require_csrf)]
-)
+@router.patch("/{defect_id}/suggestions/{suggestion_id}")
 def review(
     project_id: UUID,
     defect_id: UUID,
     suggestion_id: UUID,
     data: AcceptSuggestion | DiscardSuggestion,
     db: Database,
-    user: CurrentUser,
+    user: WriteUser,
 ) -> DefectDetails:
     return review_suggestion(db, project_id, defect_id, user.id, suggestion_id, data)
