@@ -4,10 +4,13 @@ from uuid import UUID, uuid4
 import pytest
 from PIL import Image
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.models.defect import Defect
 from app.models.defect_status_history import DefectStatusHistory
 from app.models.photo import Photo
+from app.models.project import Project
+from app.models.project_member import ProjectMember
 from app.models.request_receipt import RequestReceipt
 from app.schemas.defect import DefectDetails
 from app.services.audit import record_transition
@@ -171,6 +174,9 @@ def test_originals_survive_edit_retry_and_approval(
         ([file_part(image_bytes(), "image/png")], 415),
         ([file_part(b"not an image")], 415),
         ([file_part(b"\xff\xd8short")], 422),
+        ([file_part(image_bytes("PNG")[:-4], "image/png")], 422),
+        ([file_part(image_bytes("PNG")[:-1] + b"\x00", "image/png")], 422),
+        ([file_part(image_bytes()), file_part(image_bytes()[:-50])], 422),
         ([file_part(b"")], 422),
         ([file_part(image_bytes())] * 6, 413),
         ([file_part(b"x" * (10 * 1024 * 1024 + 1))], 413),
@@ -313,3 +319,92 @@ def test_nested_access_and_revocation(client, draft, bucket, db_session, inspect
     client.cookies.clear()
     assert client.get(image_url).status_code == 401
     assert bucket.reads == 2
+
+
+def test_photos_cannot_cross_authorized_projects(
+    client, draft, inspection, db_session, bucket
+):
+    route, fields, headers = draft
+    _, member, _, _ = inspection
+    other = Project(name="Other site", created_by=member.user_id)
+    db_session.add(other)
+    db_session.flush()
+    db_session.add(
+        ProjectMember(project_id=other.id, user_id=member.user_id, role="engineer")
+    )
+    db_session.commit()
+    files = [file_part(image_bytes())]
+    created = client.post(route, data=fields, files=files, headers=headers).json()
+    photo = client.get(f"{route}/{created['id']}/photos").json()[0]
+    wrong = f"/projects/{other.id}/defects/{created['id']}"
+    assert client.get(f"{wrong}/photos").status_code == 404
+    assert client.get(f"{wrong}/photos/{photo['id']}").status_code == 404
+    response = client.patch(
+        wrong,
+        data={"expected_version": "1"},
+        files=files,
+        headers={**headers, "X-Request-ID": str(uuid4())},
+    )
+    assert response.status_code == 404
+    assert bucket.reads == 0
+    assert bucket.writes == 1
+
+
+def test_rejected_commit_discards_only_new_objects(
+    client, draft, db_session, bucket, monkeypatch
+):
+    route, fields, headers = draft
+    files = [file_part(image_bytes()), file_part(image_bytes("PNG"), "image/png")]
+    created = client.post(route, data=fields, files=files, headers=headers).json()
+    record = f"{route}/{created['id']}"
+    originals = dict(bucket.objects)
+    assert len(originals) == 2
+    edit_headers = {**headers, "X-Request-ID": str(uuid4())}
+    commit = db_session.commit
+
+    def reject_photo_commit():
+        # Authentication commits session activity before the draft transaction.
+        if len(bucket.objects) > len(originals):
+            raise IntegrityError("COMMIT", {}, Exception("deferred constraint"))
+        commit()
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, "commit", reject_photo_commit)
+        response = client.patch(
+            record, data={"expected_version": "1"}, files=files, headers=edit_headers
+        )
+    assert response.status_code == 503
+    assert bucket.objects == originals
+    assert client.get(record).json() == created
+    assert len(client.get(record + "/photos").json()) == 2
+    retry = client.patch(
+        record, data={"expected_version": "1"}, files=files, headers=edit_headers
+    )
+    assert retry.status_code == 200
+    assert len(bucket.objects) == 4
+    assert originals.items() <= bucket.objects.items()
+
+
+def test_lost_commit_acknowledgement_preserves_photos_on_retry(
+    client, draft, db_session, bucket, monkeypatch
+):
+    route, fields, headers = draft
+    files = [file_part(image_bytes())]
+    commit = db_session.commit
+
+    def lose_acknowledgement():
+        commit()
+        if bucket.writes:
+            raise OperationalError("COMMIT", {}, Exception("connection lost"))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(db_session, "commit", lose_acknowledgement)
+        first = client.post(route, data=fields, files=files, headers=headers)
+    assert first.status_code == 503
+    retry = client.post(route, data=fields, files=files, headers=headers)
+    assert retry.status_code == 201
+    assert client.get(route).json() == [retry.json()]
+    assert len(bucket.objects) == bucket.writes == 1
+    photo = db_session.scalars(select(Photo)).one()
+    assert photo.storage_key in bucket.objects
+    assert str(photo.defect_id) == retry.json()["id"]

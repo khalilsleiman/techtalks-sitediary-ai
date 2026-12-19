@@ -4,6 +4,7 @@ from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.permissions import require_active_project, require_project_engineer
@@ -28,7 +29,10 @@ def project_defect(
     query = select(Defect).where(
         Defect.project_id == project_id, Defect.id == defect_id
     )
-    defect = db.scalar(query.with_for_update() if lock else query)
+    if lock:
+        # Check the locked row even when this session already loaded the draft.
+        query = query.with_for_update().execution_options(populate_existing=True)
+    defect = db.scalar(query)
     if defect is None:
         raise HTTPException(404, "Defect not found")
     return defect
@@ -127,10 +131,23 @@ def save_defect(
                         )
                     )
             complete_request(db, user_id, request_id, result.model_dump(mode="json"))
-            # complete_request flushed all rows. If COMMIT loses its acknowledgement,
-            # the rows may be durable: never delete their evidence on that ambiguity.
+            try:
+                db.commit()
+            except IntegrityError:
+                # PostgreSQL rejected the transaction, including the photo rows.
+                raise HTTPException(
+                    503, "The draft could not be saved. Please retry."
+                ) from None
+            except Exception as exc:
+                # A lost COMMIT acknowledgement may mean the rows are durable.
+                # Preserve their evidence until the outcome can be reconciled.
+                cleanup.pop_all()
+                if isinstance(exc, DBAPIError):
+                    raise HTTPException(
+                        503, "Save could not be confirmed. Retry without changing the draft."
+                    ) from None
+                raise
             cleanup.pop_all()
-        db.commit()
         return result
     except Exception:
         db.rollback()

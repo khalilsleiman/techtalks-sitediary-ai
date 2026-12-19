@@ -1,10 +1,11 @@
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 
 from app.models.defect import Defect
 from app.models.photo import Photo
+from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.request_receipt import RequestReceipt
 from app.models.user import User
@@ -38,7 +39,7 @@ def submit(client, draft, headers, **fields):
 
 
 def test_review_approve_retry_and_assignment_gate(
-    client, inspection, draft, db_session, test_user
+    client, inspection, draft, db_session, test_user, bucket
 ):
     project, member, _, _ = inspection
     creator = db_session.get(User, member.user_id)
@@ -62,7 +63,9 @@ def test_review_approve_retry_and_assignment_gate(
     collection = f"/projects/{project.id}/defects"
     record = f"{collection}/{draft}"
     assert client.get(collection).json()[0]["status"] == "Draft"
-    assert client.get(record + "/photos").json()
+    photos = client.get(record + "/photos").json()
+    originals = dict(bucket.objects)
+    assert photos and originals
     defect = db_session.get(Defect, draft)
     with pytest.raises(InvalidTransitionError):
         record_transition(
@@ -87,6 +90,11 @@ def test_review_approve_retry_and_assignment_gate(
     assert submit(client, draft, headers(token), expected_version=2).status_code == 409
     assert client.get(collection).json() == [client.get(record).json()]
     assert client.get(record).json()["status"] == "Approved"
+    assert client.get(record + "/photos").json() == photos
+    assert bucket.objects == originals
+    assert (
+        client.get(f"{record}/photos/{photos[0]['id']}").content in originals.values()
+    )
     history = get_history(db_session, draft)
     assert [(e.previous_status, e.new_status, e.actor_id) for e in history] == [
         (None, "Draft", creator.id),
@@ -109,6 +117,9 @@ def test_invalid_review_and_missing_evidence_preserve_draft(
         {"category": "  "},
         {"status": "Assigned"},
         {"expected_version": 0},
+        {"expected_version": True},
+        {"description": "x" * 4001},
+        {"category": "bad\x00category"},
     ):
         assert submit(client, draft, key, **changes).status_code == 422
     assert (
@@ -184,3 +195,86 @@ def test_approval_is_atomic_on_audit_failure(
     )
     assert len(get_history(db_session, draft)) == 1
     assert submit(client, draft, key).status_code == 200
+
+
+def test_approval_rechecks_archived_project_under_lock(
+    client, inspection, draft, db_session
+):
+    project, _, _, token = inspection
+    # The database changed after this session loaded the project.
+    db_session.execute(
+        update(Project)
+        .where(Project.id == project.id)
+        .values(status="archived")
+        .execution_options(synchronize_session=False)
+    )
+    assert project.status == "active"
+    assert submit(client, draft, headers(token)).status_code == 409
+    assert db_session.get(Defect, draft).status == "Draft"
+    assert len(get_history(db_session, draft)) == 1
+
+
+def test_engineer_in_another_project_cannot_approve(
+    client, inspection, draft, db_session, test_user
+):
+    _, member, _, _ = inspection
+    engineer = User(
+        email="other-site@example.com",
+        full_name="Other site engineer",
+        password_hash=db_session.get(User, member.user_id).password_hash,
+    )
+    db_session.add(engineer)
+    db_session.flush()
+    other = Project(name="Other project", created_by=engineer.id)
+    db_session.add(other)
+    db_session.flush()
+    db_session.add(
+        ProjectMember(project_id=other.id, user_id=engineer.id, role="engineer")
+    )
+    db_session.commit()
+    client.cookies.clear()
+    login = client.post(
+        "/auth/login", json={"email": engineer.email, "password": test_user["password"]}
+    )
+    key = headers(login.headers["X-CSRF-Token"])
+    assert submit(client, draft, key).status_code == 404
+    assert len(get_history(db_session, draft)) == 1
+
+
+def test_replay_requires_current_membership(client, inspection, draft, db_session):
+    _, member, _, token = inspection
+    key = headers(token)
+    assert submit(client, draft, key).status_code == 200
+    member.active = False
+    db_session.commit()
+    assert submit(client, draft, key).status_code == 404
+    assert len(get_history(db_session, draft)) == 2
+
+
+def test_stale_approval_after_edit_and_manual_retry(
+    client, inspection, draft, db_session, monkeypatch
+):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "openai_api_key", "")
+    project, _, _, token = inspection
+    record = f"/projects/{project.id}/defects/{draft}"
+    assert submit(client, draft, {"X-CSRF-Token": token}).status_code == 422
+    assert (
+        submit(client, draft, {**headers(token), "Idempotency-Key": "bad"}).status_code
+        == 422
+    )
+    changed = client.patch(
+        record,
+        json={"expected_version": 1, "description": "Updated on site"},
+        headers={"X-CSRF-Token": token, "X-Request-ID": str(uuid4())},
+    )
+    assert changed.status_code == 200
+    assert submit(client, draft, headers(token)).status_code == 409
+    assert client.get(record).json() == changed.json()
+    assert len(get_history(db_session, draft)) == 1
+    approved = submit(client, draft, headers(token), expected_version=2)
+    assert approved.status_code == 200
+    assert approved.json()["data"]["version"] == 3
+    assert approved.json()["data"]["category"] is None
+    assert len(get_history(db_session, draft)) == 2
