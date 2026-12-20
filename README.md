@@ -4,7 +4,7 @@
 
 SiteDiary AI helps engineers document construction defects, keep inspection photographs private and correct drafts as site conditions change.
 
-**Available in this integration** — Sign in, restore a session, create projects and site areas, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. The database records creation and approval events.
+**Available in this integration** — Sign in, restore a session, create projects and site areas, manage project members, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. The database records creation and approval events.
 
 **Planned or on feature branches** — Contractor assignment and dashboards, repair verification and PDF reporting. The inspection workflow runs without an AI key.
 
@@ -66,7 +66,7 @@ frontend/
   public/             Static assets
   package.json        Commands and dependencies
   package-lock.json   Locked npm dependency tree
-docs/                 Ownership, SDA-10 through SDA-13 guides and screenshots
+docs/                 Ownership, SDA-9 through SDA-13 guides and screenshots
 tests/browser/        Stale draft reload regression
 .github/workflows/    Backend CI
 setup.ps1             Windows dependency installer
@@ -210,7 +210,7 @@ Online test migrations and pytest check the PostgreSQL URL and verify `current_d
 
 ### Migration management
 
-The single head is `af13c4db81e2` (AI suggestions), following `e31c0a92b647` (approval category) and `ccf26b4df121` (inspection photographs). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
+The single head is `d914ec327a50` (membership audit), following `af13c4db81e2` (AI suggestions), `e31c0a92b647` (approval category) and `ccf26b4df121` (inspection photographs). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
 
 ## 8. Running the Application
 
@@ -269,7 +269,7 @@ Compare the complete audit with the production dependency audit. Review the depe
 
 ### Browser testing
 
-After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs`. These regressions intercept API requests.
+After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test tests/browser/sda-9-members.cjs tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs`. These regressions intercept API requests.
 
 For a full check with the local backend and isolated storage, sign in, refresh, create a project and area, save a draft with photographs, check private previews, edit and refresh again. Sign out and confirm a protected URL requires login.
 
@@ -401,6 +401,7 @@ Report blockers and dependencies as early as possible.
 | `GET /health` and `POST /auth/login` | Public. Login verifies credentials and account status, applies rate limits and sets a session cookie. |
 | Protected reads | Use `Depends(get_current_user)`. Send the session cookie. GET requests need no CSRF header. |
 | Project and site area creation, defect registration and draft edits | Use `Depends(get_current_user_for_write)`. Send the cookie, `X-CSRF-Token` and a UUID `X-Request-ID`. Use a new ID per operation and reuse it only for an identical retry. |
+| Membership changes | Project engineers use `get_current_user_for_write` and a UUID `X-Request-ID`. Include `expected_version` for changes to an active membership. |
 | Engineer approval | Use `get_current_user_for_write` with a UUID `Idempotency-Key`. |
 | AI generation and review | Both use `get_current_user_for_write`. Generation also requires a UUID `X-Request-ID`. |
 | `POST /auth/logout` | Uses `require_csrf` and revokes the active session, clears the cookie and returns 204. |
@@ -462,6 +463,7 @@ The planned deployment uses Vercel for the frontend, Render for the API and Post
 
 ## 16. Project Documentation
 
+- [SDA-9 — Project members and access control](docs/SDA-9.md) covers roles, the permission matrix, audit events, assignment checks and screenshots.
 - [SDA-10 — Defect registration](docs/SDA-10.md) covers the engineer workflow, API, migrations, screenshots and tests.
 - [SDA-11 — Inspection photographs](docs/SDA-11.md) covers evidence handling, private storage, screenshots and conflict recovery.
 - [SDA-12 — Engineer approval](docs/SDA-12.md) covers evidence review, approval requests, audit history and conflict recovery.

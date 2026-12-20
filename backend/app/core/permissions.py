@@ -110,3 +110,12 @@ def require_active_project(
         )
 
     return project
+
+
+def require_project_contractor(
+    db: Session, project_id: UUID, user_id: UUID, *, for_update: bool = False
+) -> ProjectMember:
+    member = require_project_member(db, project_id, user_id, for_update=for_update)
+    if member.role != "contractor":
+        raise HTTPException(403, "Only project contractors can perform this action")
+    return member

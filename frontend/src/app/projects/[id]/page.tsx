@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from "react";
 
+import ProjectMembers from "../../../components/project-members";
 import ProjectDefects from "../../../components/project-defects";
 import WorkspaceLayout from "../../../components/workspace-layout";
 import { useAuth } from "../../../contexts/auth-context";
@@ -485,6 +486,8 @@ function ProjectDetailsContent({
               </div>
             </dl>
           </div>
+
+          <ProjectMembers project={project} refresh={refreshProject} />
 
           <ProjectDefects project={project} areas={areas} onAreasLoaded={setAreas} />
 
