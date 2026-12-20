@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import DefectApproval from "./defect-approval";
+import DefectAssignment from "./defect-assignment";
 import InspectionPhotos from "./inspection-photos";
 import { useAuth } from "../contexts/auth-context";
 import { ApiError, apiRequest } from "../lib/api";
@@ -288,6 +289,20 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                             : item) ?? null);
                           setReviewId(null);
                           setNotice(`${defect.reference_code} approved and ready for contractor assignment.`);
+                        }} />
+                    )}
+                                        {writable && !editor && !reviewId && (
+                      <DefectAssignment key={defect.version} projectId={project.id} defect={defect} csrfToken={csrfToken}
+                        onAssigned={(result) => {
+                          setDefects((current) => current?.map((item) => item.id === result.defect_id
+                            ? { ...item, status: result.status, version: result.version }
+                            : item) ?? null);
+                          setNotice(`${defect.reference_code} is now ${result.status}.`);
+                        }}
+                        onReload={async () => {
+                          const { data } = await apiRequest<Defect>(`${path}/${defect.id}`);
+                          setDefects((current) => current?.map((item) => item.id === data.id ? data : item) ?? null);
+                          setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
                         }} />
                     )}
                   </details>
