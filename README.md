@@ -4,9 +4,9 @@
 
 SiteDiary AI helps engineers document construction defects, keep inspection photographs private and correct drafts as site conditions change.
 
-**Available on `dev`** — Sign in, restore a session, create projects and site areas, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. The database records a creation event for each defect.
+**Available in this integration** — Sign in, restore a session, create projects and site areas, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. The database records creation and approval events.
 
-**Planned or on feature branches** — Approval, AI observations, contractor assignment and dashboards, repair verification and PDF reporting. The inspection workflow runs without an AI key.
+**Planned or on feature branches** — Contractor assignment and dashboards, repair verification and PDF reporting. The inspection workflow runs without an AI key.
 
 ## 1. Project Team
 
@@ -48,7 +48,7 @@ See [Feature ownership](docs/FEATURE_OWNERSHIP.md) for the sprint planning table
 | Frontend checks | ESLint, TypeScript, Next.js build |
 | Browser regression | Playwright Core with Edge or Chrome |
 
-The backend requirements also include OpenAI and ReportLab for planned work.
+The backend uses the OpenAI SDK for optional observations. ReportLab is reserved for planned reports.
 
 ## 3. Repository Structure
 
@@ -66,7 +66,7 @@ frontend/
   public/             Static assets
   package.json        Commands and dependencies
   package-lock.json   Locked npm dependency tree
-docs/                 Ownership, SDA-10 and SDA-11 guides and screenshots
+docs/                 Ownership, SDA-10 through SDA-13 guides and screenshots
 tests/browser/        Stale draft reload regression
 .github/workflows/    Backend CI
 setup.ps1             Windows dependency installer
@@ -131,7 +131,7 @@ OPENAI_API_KEY=
 OPENAI_MODEL=gpt-4.1-mini
 ```
 
-`FRONTEND_ORIGIN` must match the browser origin exactly. Use `COOKIE_SECURE=false` only for local HTTP. Restart FastAPI after editing these settings. Leave the OpenAI key empty for the integrated features.
+`FRONTEND_ORIGIN` must match the browser origin exactly. Use `COOKIE_SECURE=false` only for local HTTP. Restart FastAPI after editing these settings. Leave the OpenAI key empty for manual review and approval.
 
 ### Frontend Configuration
 
@@ -148,6 +148,22 @@ Use `localhost` for both services. The API client includes cookies on requests. 
 New defects require at least one photograph. Configure the four backend R2 variables for a private nonproduction bucket before registering through the live API. Scope object read/write credentials to that bucket, disable public access and keep evidence out of expiration rules. Tests use an in-memory bucket.
 
 See the [SDA-11 guide](docs/SDA-11.md) for private Cloudflare R2 configuration, multipart requests, previews, conflict recovery, evidence retention and tests.
+
+### Engineer approval (SDA-12)
+
+In an active project, expand a Draft defect and select **Review for approval**. Review its site area and original photographs, confirm the final description, optionally enter a category, and select **Approve defect**. A legacy draft without original evidence can be completed through **Edit Draft**. Manual approval works without an OpenAI key.
+
+`POST /defects/{defect_id}/approval` requires an authenticated project engineer, CSRF token, UUID `Idempotency-Key`, positive `expected_version` and nonblank `description`. A successful approval saves the confirmed text, changes Draft to Approved, and records the engineer and timestamp in the same transaction. The initial contractor assignment transition starts from Approved. If the review is stale, reload the latest defect before confirming again.
+
+### Optional AI observations (SDA-13)
+
+See the [SDA-13 guide](docs/SDA-13.md) for photo privacy, API examples, engineer review, retries, manual fallback and tests.
+
+Apply the database migrations from `backend` with `.\.venv\Scripts\python.exe -m alembic upgrade head`. To enable generation, set `OPENAI_API_KEY` in the backend environment and restart the API. `OPENAI_MODEL` defaults to `gpt-4.1-mini` and can be set to a vision model supporting JSON output. Leave the key empty for manual operation.
+
+Sign in as a project engineer, expand a saved Draft with original JPEG or PNG evidence, and open **AI observations (optional)**. Select an original photograph and choose **Generate observations**. The backend sends the selected metadata-stripped photograph and saved defect description to OpenAI. The form displays observations, an optional category, and editable proposed wording. **Accept and save draft text** applies only the reviewed description. **Discard suggestion** preserves the existing description. Approval remains a separate action.
+
+The project-scoped defect API exposes `POST /projects/{project_id}/defects/{defect_id}/suggestions` with `photo_id`, `expected_version`, CSRF and `X-Request-ID`. Reuse the request ID for a network retry. Review through `PATCH .../suggestions/{suggestion_id}` with CSRF and either `{"decision":"rejected"}` or `{"decision":"accepted","description":"Reviewed wording"}`. Requests to OpenAI use a 20-second SDK timeout with automatic retries disabled. Missing configuration, unreadable evidence or provider failures leave the draft available for manual editing.
 
 ## 7. Database Configuration
 
@@ -194,7 +210,7 @@ Online test migrations and pytest check the PostgreSQL URL and verify `current_d
 
 ### Migration management
 
-The integrated history has one head, `ccf26b4df121` (inspection photographs), following `b2a4d6c8e0f1` (defect history). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
+The single head is `af13c4db81e2` (AI suggestions), following `e31c0a92b647` (approval category) and `ccf26b4df121` (inspection photographs). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
 
 ## 8. Running the Application
 
@@ -253,7 +269,7 @@ Compare the complete audit with the production dependency audit. Review the depe
 
 ### Browser testing
 
-After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test tests/browser/sda-11-reload.cjs`. This regression intercepts API requests.
+After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs`. These regressions intercept API requests.
 
 For a full check with the local backend and isolated storage, sign in, refresh, create a project and area, save a draft with photographs, check private previews, edit and refresh again. Sign out and confirm a protected URL requires login.
 
@@ -385,6 +401,8 @@ Report blockers and dependencies as early as possible.
 | `GET /health` and `POST /auth/login` | Public. Login verifies credentials and account status, applies rate limits and sets a session cookie. |
 | Protected reads | Use `Depends(get_current_user)`. Send the session cookie. GET requests need no CSRF header. |
 | Project and site area creation, defect registration and draft edits | Use `Depends(get_current_user_for_write)`. Send the cookie, `X-CSRF-Token` and a UUID `X-Request-ID`. Use a new ID per operation and reuse it only for an identical retry. |
+| Engineer approval | Use `get_current_user_for_write` with a UUID `Idempotency-Key`. |
+| AI generation and review | Both use `get_current_user_for_write`. Generation also requires a UUID `X-Request-ID`. |
 | `POST /auth/logout` | Uses `require_csrf` and revokes the active session, clears the cookie and returns 204. |
 
 Login and `GET /auth/me` return the CSRF token in the **`X-CSRF-Token` response header**. Keep it in memory, recover it on reload and send it with authenticated writes. Include browser credentials on cross-origin API calls. The `sitediary_session` cookie is HttpOnly and SameSite=Lax. Sessions expire after eight hours or 30 minutes of inactivity.
@@ -446,6 +464,8 @@ The planned deployment uses Vercel for the frontend, Render for the API and Post
 
 - [SDA-10 — Defect registration](docs/SDA-10.md) covers the engineer workflow, API, migrations, screenshots and tests.
 - [SDA-11 — Inspection photographs](docs/SDA-11.md) covers evidence handling, private storage, screenshots and conflict recovery.
+- [SDA-12 — Engineer approval](docs/SDA-12.md) covers evidence review, approval requests, audit history and conflict recovery.
+- [SDA-13 — Optional AI observations](docs/SDA-13.md) covers suggestion review, privacy and manual fallback.
 - [Feature ownership](docs/FEATURE_OWNERSHIP.md) records responsibilities agreed at sprint planning.
 - The Product Requirements Document (PRD) and Technical Design Document (TDD) in Notion define scope, acceptance criteria, architecture, interfaces and security decisions. Record major changes there before integration.
 - Jira tracks sprint work and dependencies. Sprint reports summarize progress, blockers and priorities.
