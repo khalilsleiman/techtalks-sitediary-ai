@@ -4,9 +4,9 @@
 
 SiteDiary AI helps engineers document construction defects, keep inspection photographs private and correct drafts as site conditions change.
 
-**Available in this integration** — Sign in, restore a session, create projects and site areas, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. The database records creation and approval events.
+**Available in this integration** — Sign in, restore a session, create projects and site areas, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The database records creation, approval and first assignment events.
 
-**Planned or on feature branches** — Contractor assignment and dashboards, repair verification and PDF reporting. The inspection workflow runs without an AI key.
+**Planned or on feature branches** — Contractor dashboards, repair verification and PDF reporting. The inspection workflow runs without an AI key.
 
 ## 1. Project Team
 
@@ -210,7 +210,7 @@ Online test migrations and pytest check the PostgreSQL URL and verify `current_d
 
 ### Migration management
 
-The single head is `af13c4db81e2` (AI suggestions), following `e31c0a92b647` (approval category) and `ccf26b4df121` (inspection photographs). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
+The single head is `f4c2a9d17b30` (contractor assignment), following `af13c4db81e2` (AI suggestions), `e31c0a92b647` (approval category) and `ccf26b4df121` (inspection photographs). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
 
 ## 8. Running the Application
 
@@ -269,7 +269,7 @@ Compare the complete audit with the production dependency audit. Review the depe
 
 ### Browser testing
 
-After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs`. These regressions intercept API requests.
+After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test --test-concurrency=1 tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs tests/browser/sda-14-assignment.cjs`. These regressions intercept API requests.
 
 For a full check with the local backend and isolated storage, sign in, refresh, create a project and area, save a draft with photographs, check private previews, edit and refresh again. Sign out and confirm a protected URL requires login.
 
@@ -466,6 +466,7 @@ The planned deployment uses Vercel for the frontend, Render for the API and Post
 - [SDA-11 — Inspection photographs](docs/SDA-11.md) covers evidence handling, private storage, screenshots and conflict recovery.
 - [SDA-12 — Engineer approval](docs/SDA-12.md) covers evidence review, approval requests, audit history and conflict recovery.
 - [SDA-13 — Optional AI observations](docs/SDA-13.md) covers suggestion review, privacy and manual fallback.
+- [SDA-14 — Contractor assignment](docs/SDA-14.md) covers permissions, handovers, UTC dates and assignment history.
 - [Feature ownership](docs/FEATURE_OWNERSHIP.md) records responsibilities agreed at sprint planning.
 - The Product Requirements Document (PRD) and Technical Design Document (TDD) in Notion define scope, acceptance criteria, architecture, interfaces and security decisions. Record major changes there before integration.
 - Jira tracks sprint work and dependencies. Sprint reports summarize progress, blockers and priorities.
