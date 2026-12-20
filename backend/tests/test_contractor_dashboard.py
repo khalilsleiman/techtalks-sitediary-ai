@@ -213,21 +213,27 @@ def test_deactivated_membership_hides_defects(client, site, db_session):
 def test_dashboard_requires_sign_in(client):
     client.cookies.clear()
     assert client.get("/me/assigned-defects").status_code == 401
-def test_filter_by_project_and_status_across_two_projects(client, site, db_session):
+def test_filter_by_project_and_status_across_two_projects(
+    client, site, db_session, test_user
+):
     from app.models.area import Area
     from app.models.project import Project
 
-    project_a = site["project"]
-       engineer = db_session.query(User).filter_by(email=test_user["email"]).one()
+    engineer = db_session.query(User).filter_by(email=test_user["email"]).one()
     contractor = site["people"]["contractor1"]
+    project_a = site["project"]
 
     project_b = Project(name="Second project", created_by=engineer.id)
     db_session.add(project_b)
     db_session.flush()
-    db_session.add_all([
-        ProjectMember(project_id=project_b.id, user_id=engineer.id, role="engineer"),
-        ProjectMember(project_id=project_b.id, user_id=contractor.id, role="contractor"),
-    ])
+    db_session.add_all(
+        [
+            ProjectMember(project_id=project_b.id, user_id=engineer.id, role="engineer"),
+            ProjectMember(
+                project_id=project_b.id, user_id=contractor.id, role="contractor"
+            ),
+        ]
+    )
     area_b = Area(project_id=project_b.id, label="West block")
     db_session.add(area_b)
     db_session.commit()
