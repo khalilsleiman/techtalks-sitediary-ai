@@ -47,11 +47,13 @@ def site(client, inspection, register_draft, db_session, test_user):
             session["who"] = "engineer"
         return session["token"]
 
-    def approved_defect(description="Hairline crack"):
+     def approved_defect(description="Hairline crack", *, in_project=None, in_area=None):
         engineer_token = as_engineer()
+        target_project = in_project or project
+        target_area = in_area or area
         draft = register_draft(
-            f"/projects/{project.id}/defects",
-            {"area_id": str(area.id), "description": description},
+            f"/projects/{target_project.id}/defects",
+            {"area_id": str(target_area.id), "description": description},
             {"X-CSRF-Token": engineer_token, "X-Request-ID": str(uuid4())},
         )
         assert draft.status_code == 201, draft.text
@@ -211,3 +213,51 @@ def test_deactivated_membership_hides_defects(client, site, db_session):
 def test_dashboard_requires_sign_in(client):
     client.cookies.clear()
     assert client.get("/me/assigned-defects").status_code == 401
+def test_filter_by_project_and_status_across_two_projects(client, site, db_session):
+    from app.models.area import Area
+    from app.models.project import Project
+
+    project_a = site["project"]
+       engineer = db_session.query(User).filter_by(email=test_user["email"]).one()
+    contractor = site["people"]["contractor1"]
+
+    project_b = Project(name="Second project", created_by=engineer.id)
+    db_session.add(project_b)
+    db_session.flush()
+    db_session.add_all([
+        ProjectMember(project_id=project_b.id, user_id=engineer.id, role="engineer"),
+        ProjectMember(project_id=project_b.id, user_id=contractor.id, role="contractor"),
+    ])
+    area_b = Area(project_id=project_b.id, label="West block")
+    db_session.add(area_b)
+    db_session.commit()
+
+    def make(status, project=None, area=None):
+        defect_id = site["assign"](
+            site["approved_defect"](status, in_project=project, in_area=area),
+            "contractor1",
+        )
+        if status != "Assigned":
+            db_session.get(Defect, defect_id).status = status
+            db_session.commit()
+        return defect_id
+
+    a_assigned = make("Assigned")
+    a_rejected = make("Rejected")
+    b_assigned = make("Assigned", project_b, area_b)
+    b_rejected = make("Rejected", project_b, area_b)
+
+    site["view_as"]("contractor1")
+
+    def ids(project, status):
+        response = client.get(
+            "/me/assigned-defects",
+            params={"project_id": str(project.id), "status": status},
+        )
+        assert response.status_code == 200, response.text
+        return [i["defect_id"] for i in response.json()]
+
+    assert ids(project_a, "Rejected") == [str(a_rejected)]
+    assert ids(project_a, "Assigned") == [str(a_assigned)]
+    assert ids(project_b, "Rejected") == [str(b_rejected)]
+    assert ids(project_b, "Assigned") == [str(b_assigned)]
