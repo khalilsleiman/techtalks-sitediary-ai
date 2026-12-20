@@ -216,7 +216,7 @@ def test_dashboard_requires_sign_in(client):
 def test_filter_by_project_and_status_across_two_projects(
     client, site, db_session, test_user
 ):
-    from app.models.area import Area
+    from app.models.site_area import SiteArea
     from app.models.project import Project
 
     engineer = db_session.query(User).filter_by(email=test_user["email"]).one()
@@ -234,7 +234,7 @@ def test_filter_by_project_and_status_across_two_projects(
             ),
         ]
     )
-    area_b = Area(project_id=project_b.id, label="West block")
+    area_b = SiteArea(project_id=project_b.id, building="West block")
     db_session.add(area_b)
     db_session.commit()
 
