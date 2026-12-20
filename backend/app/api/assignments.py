@@ -11,8 +11,13 @@ from app.schemas.assignment import (
     AssignmentRequest,
     AssignmentResponse,
     ContractorOption,
+    CurrentAssignment,
 )
-from app.services.defect_assignment import assign_defect, list_contractors
+from app.services.defect_assignment import (
+    assign_defect,
+    list_contractors,
+    read_current_assignment,
+)
 
 
 def prevent_caching(response: Response) -> None:
@@ -38,3 +43,10 @@ def assign(
 @router.get("/projects/{project_id}/contractors", response_model=list[ContractorOption])
 def contractors(project_id: UUID, db: Database, user: CurrentUser):
     return list_contractors(db, project_id, user.id)
+
+
+@router.get("/projects/{project_id}/defects/{defect_id}/assignment")
+def get_assignment(
+    project_id: UUID, defect_id: UUID, db: Database, user: CurrentUser
+) -> CurrentAssignment:
+    return read_current_assignment(db, project_id, defect_id, user.id)

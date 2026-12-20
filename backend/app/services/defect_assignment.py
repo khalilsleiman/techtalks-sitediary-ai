@@ -21,11 +21,12 @@ from app.schemas.assignment import (
     AssignmentResponse,
     AssignmentResult,
     ContractorOption,
+    CurrentAssignment,
 )
 from app.services.assignment_rules import assignment_kind, is_valid_due_date
 from app.services.audit import record_transition
 from app.services.defect_service import project_defect
-from app.services.defect_visibility import visible_defect
+from app.services.defect_visibility import visible_defect, visible_defects
 from app.services.idempotency_service import (
     complete_request,
     generate_payload_hash,
@@ -42,6 +43,31 @@ def current_assignment(
         DefectAssignment.ended_at.is_(None),
     )
     return db.scalar(query.with_for_update() if lock else query)
+
+
+def read_current_assignment(
+    db: Session, project_id: UUID, defect_id: UUID, actor_id: UUID
+) -> CurrentAssignment:
+    # Check visibility and read the current row in the same statement. A
+    # handover must never disclose the incoming contractor to the outgoing one.
+    visible_ids = visible_defects(db, project_id, actor_id).with_only_columns(Defect.id)
+    row = db.execute(
+        select(User.full_name, DefectAssignment.assigned_at, DefectAssignment.due_date)
+        .join(DefectAssignment, DefectAssignment.contractor_id == User.id)
+        .where(
+            DefectAssignment.project_id == project_id,
+            DefectAssignment.defect_id == defect_id,
+            DefectAssignment.defect_id.in_(visible_ids),
+            DefectAssignment.ended_at.is_(None),
+        )
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(404, "Current assignment not found")
+    return CurrentAssignment(
+        contractor_name=row.full_name,
+        assigned_at=row.assigned_at.astimezone(UTC),
+        due_date=row.due_date,
+    )
 
 
 def require_contractor(db: Session, project_id: UUID, user_id: UUID) -> None:

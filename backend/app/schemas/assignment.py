@@ -35,3 +35,9 @@ class ContractorOption(BaseModel):
     user_id: UUID
     full_name: str
     email: str
+
+
+class CurrentAssignment(BaseModel):
+    contractor_name: str
+    assigned_at: datetime
+    due_date: date

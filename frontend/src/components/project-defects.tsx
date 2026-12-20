@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import DefectApproval from "./defect-approval";
-import DefectAssignment from "./defect-assignment";
+import DefectAssignment, { canAssign, CurrentAssignment, useContractors } from "./defect-assignment";
 import InspectionPhotos from "./inspection-photos";
 import { useAuth } from "../contexts/auth-context";
 import { ApiError, apiRequest } from "../lib/api";
@@ -54,6 +54,13 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
   const pending = useRef<{ body: string; url: string; files: File[]; requestId: string } | null>(null);
   const savingRef = useRef(false);
   const writable = project.role === "engineer" && project.status === "active";
+  const showAssignmentForms = writable && !editor && !reviewId && !loadingError;
+  // Reviewing another draft temporarily hides forms, but does not invalidate
+  // the contractor list for eligible defects that are still expanded.
+  const needsContractors = writable && !loadingError && !!defects?.some(
+    (item) => expanded.has(item.id) && canAssign(item.status),
+  );
+  const options = useContractors(project.id, csrfToken, needsContractors);
   const activeAreas = areas.filter((area) => area.active);
 
   useEffect(() => {
@@ -243,7 +250,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                     <p className="my-2 text-sm text-slate-600">
                       {area ? locationName(area) : defect.area_id} · {new Date(defect.created_at).toLocaleDateString()}
                     </p>
-                    {expanded.has(defect.id) && <InspectionPhotos key={defect.version}
+                    {expanded.has(defect.id) && <InspectionPhotos key={`photos-${defect.id}-${defect.version}`}
                       path={`${path}/${defect.id}/photos`} reference={defect.reference_code}
                       suggestions={writable && defect.status === "Draft" && !editor && !reviewId ? {
                         path: `${path}/${defect.id}/suggestions`, version: defect.version,
@@ -267,7 +274,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                       </div>
                     )}
                     {writable && reviewId === defect.id && defect.status === "Draft" && (
-                      <DefectApproval key={`approval-${defect.version}`} defect={defect} csrfToken={csrfToken}
+                      <DefectApproval key={`approval-${defect.id}-${defect.version}`} defect={defect} csrfToken={csrfToken}
                         onCancel={(staleReview) => {
                           setReviewId(null);
                           if (staleReview) {
@@ -291,8 +298,13 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                           setNotice(`${defect.reference_code} approved and ready for contractor assignment.`);
                         }} />
                     )}
-                                        {writable && !editor && !reviewId && (
-                      <DefectAssignment key={defect.version} projectId={project.id} defect={defect} csrfToken={csrfToken}
+                    {expanded.has(defect.id) && ["Assigned", "Rejected", "Repair submitted"].includes(defect.status) && (
+                      <CurrentAssignment key={`current-${defect.id}-${defect.version}`}
+                        path={`${path}/${defect.id}/assignment`} />
+                    )}
+                    {showAssignmentForms && expanded.has(defect.id) && canAssign(defect.status) && (
+                      <DefectAssignment key={`assignment-${defect.id}-${defect.version}`}
+                        projectId={project.id} options={options} defect={defect} csrfToken={csrfToken}
                         onAssigned={(result) => {
                           setDefects((current) => current?.map((item) => item.id === result.defect_id
                             ? { ...item, status: result.status, version: result.version }
@@ -300,8 +312,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                           setNotice(`${defect.reference_code} is now ${result.status}.`);
                         }}
                         onReload={async () => {
-                          const { data } = await apiRequest<Defect>(`${path}/${defect.id}`);
-                          setDefects((current) => current?.map((item) => item.id === data.id ? data : item) ?? null);
+                          const data = await loadLatestDefect(defect.id);
                           setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
                         }} />
                     )}

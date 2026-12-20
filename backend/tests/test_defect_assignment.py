@@ -317,3 +317,59 @@ def test_engineer_lists_project_contractors(client, inspection, team):
 
     login(client, team["contractor1"].email, team["password"])
     assert client.get(f"/projects/{project.id}/contractors").status_code == 403
+
+
+def test_current_assignment_follows_handover(
+    client, inspection, team, approved, test_user
+):
+    project, _, _, token = inspection
+    first, second = team["contractor1"], team["contractor2"]
+    path = f"/projects/{project.id}/defects/{approved}/assignment"
+    assert client.get(path).status_code == 404
+    result = assign(client, approved, token, first.id, due_date=due(0))
+    assert result.status_code == 200
+    current = client.get(path)
+    assert current.status_code == 200
+    assert current.headers["cache-control"] == "no-store"
+    assert current.json() == {
+        "contractor_name": first.full_name,
+        "due_date": result.json()["data"]["due_date"],
+        "assigned_at": result.json()["data"]["assigned_at"],
+    }
+    login(client, first.email, team["password"])
+    assert client.get(path).json() == current.json()
+    login(client, second.email, team["password"])
+    assert client.get(path).status_code == 404
+    token = login(client, test_user["email"], test_user["password"])
+    handover = assign(client, approved, token, second.id, version=3, due_date=due(14))
+    assert handover.status_code == 200
+    updated = client.get(path).json()
+    assert updated["contractor_name"] == second.full_name
+    assert updated["due_date"] == handover.json()["data"]["due_date"]
+    login(client, first.email, team["password"])
+    assert client.get(path).status_code == 404
+    login(client, second.email, team["password"])
+    assert client.get(path).json() == updated
+
+
+def test_assignment_read_requires_project_access(
+    client, inspection, team, approved, db_session
+):
+    project, _, _, token = inspection
+    contractor = team["contractor1"]
+    assert assign(client, approved, token, contractor.id).status_code == 200
+    path = f"/projects/{project.id}/defects/{approved}/assignment"
+    other = db_session.scalar(select(Project).where(Project.id != project.id))
+    assert (
+        client.get(f"/projects/{other.id}/defects/{approved}/assignment").status_code
+        == 404
+    )
+    login(client, team["outsider"].email, team["password"])
+    assert client.get(path).status_code == 404
+    login(client, contractor.email, team["password"])
+    member = db_session.get(ProjectMember, (project.id, contractor.id))
+    member.removed_at = datetime.now(UTC)
+    db_session.commit()
+    assert client.get(path).status_code == 404
+    client.cookies.clear()
+    assert client.get(path).status_code == 401
