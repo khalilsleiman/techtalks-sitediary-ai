@@ -47,7 +47,7 @@ def site(client, inspection, register_draft, db_session, test_user):
             session["who"] = "engineer"
         return session["token"]
 
-     def approved_defect(description="Hairline crack", *, in_project=None, in_area=None):
+    def approved_defect(description="Hairline crack", *, in_project=None, in_area=None):
         engineer_token = as_engineer()
         target_project = in_project or project
         target_area = in_area or area
