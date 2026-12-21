@@ -162,6 +162,7 @@ function ProjectDetailsContent({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [membersRevision, setMembersRevision] = useState(0);
 
   const [search, setSearch] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -487,9 +488,11 @@ function ProjectDetailsContent({
             </dl>
           </div>
 
-          <ProjectMembers project={project} refresh={refreshProject} />
+          <ProjectMembers project={project} refresh={refreshProject}
+            onMembersLoaded={() => setMembersRevision((value) => value + 1)} />
 
-          <ProjectDefects project={project} areas={areas} onAreasLoaded={setAreas} />
+          <ProjectDefects project={project} areas={areas} onAreasLoaded={setAreas}
+            membersRevision={membersRevision} />
 
           {/* Site area statistics */}
           <div className="grid gap-4 sm:grid-cols-3">

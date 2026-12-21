@@ -23,26 +23,27 @@ All engineer and contractor columns assume an enabled account, `active = true` a
 | Manage site areas | No | Yes | No | No | No | No | No | No |
 | Register defect | No | Yes | No | No | No | No | No | No |
 | Edit draft | No | Yes | No | No | No | No | No | No |
-| View defect | No | Yes | Scoped | Yes* | No | No | No | No |
-| View inspection photographs | No | Yes | Scoped | Yes* | No | No | No | No |
+| View defect | No | Yes | Scoped | Yes | No | No | No | No |
+| View inspection photographs | No | Yes | Scoped | Yes | No | No | No | No |
 | Upload inspection photographs | No | Yes | No | No | No | No | No | No |
 | Approve defect | No | Yes | No | No | No | No | No | No |
 | Request AI suggestions | No | Yes | No | No | No | No | No | No |
 | Review AI suggestions | No | Yes | No | No | No | No | No | No |
-| Assign contractor (SDA-14) | No | Pending | No | No | No | No | No | No |
+| View current assignment | No | Yes | Scoped | Yes | No | No | No | No |
+| List contractors, assign or reassign (SDA-14) | No | Yes | No | No | No | No | No | No |
 | Submit repair evidence (SDA-16) | No | No | Scoped | Pending | No | No | No | No |
 | Verify repair (SDA-17) | No | Pending | No | No | No | No | No | No |
 | Reject repair (SDA-17) | No | Pending | No | No | No | No | No | No |
 | Close defect (SDA-17) | No | Pending | No | No | No | No | No | No |
 | Generate PDF (SDA-19) | No | Pending | No | No | No | No | No | No |
 
-**Scoped** requires a current assignment. **Yes*** depends on SDA-14 data. Before the assignment table exists, contractors receive no defects or inspection images. **Pending** describes an intended permission for another story. PDF access is conservatively restricted to engineers pending a policy decision. No global administrator role is introduced.
+**Scoped** requires a current assignment. **Pending** describes an intended permission for another story. PDF access is conservatively restricted to engineers pending a policy decision. No global administrator role is introduced.
 
 As a governance safeguard, engineers cannot edit or deactivate their own membership. Another active engineer must perform the change. This keeps at least one active engineer during membership operations. Global account disabling is outside this API. Administrative recovery for a project with no enabled engineer requires a separate policy.
 
 ## API
 
-Use the HttpOnly `sitediary_session` cookie from `POST /auth/login`. Recover `X-CSRF-Token` from the login or `GET /auth/me` response headers. Send that header and a new UUID `X-Request-ID` on each POST and PATCH. Identical retries use the original ID. Always reload current state after a retry since receipts contain the original response. Routes return `Cache-Control: no-store`.
+Use the HttpOnly `sitediary_session` cookie from `POST /auth/login`. Recover `X-CSRF-Token` from the login or `GET /auth/me` response headers. Send that header and a new UUID `X-Request-ID` on each membership POST and PATCH. Identical retries use the original ID. Always reload current state after a retry since receipts contain the original response. Routes return `Cache-Control: no-store`.
 
 | Route | Success | Behavior |
 |---|---|---|
@@ -72,7 +73,23 @@ To promote this member, PATCH with `{"role":"engineer","expected_version":1}`. A
 | 409 | Duplicate, self-change, archived project, stale version, request ID conflict, simultaneous change, open assignment or unverifiable assignment state. |
 | 422 | Invalid email, role, UUID, version, unsupported field or malformed operation. |
 
+## Contractor assignments
+
+Use [SDA-14](SDA-14.md) to assign an Approved defect or reassign an Assigned or Rejected defect. Only active contractors in the same project are eligible. The form reloads eligible choices after member edits and a member list refresh. A current assignment survives a page reload. The outgoing contractor loses access to the defect, its assignment and private photos on the next request.
+
+Assignment writes use the same session and CSRF validation with a UUID `Idempotency-Key`. For example, POST to `/defects/{defect_id}/assignment` with the current defect version and a due date of today in UTC or later.
+
+```json
+{"contractor_id":"89e4f268-45c6-4626-9009-7a66d6a33a62","expected_version":2,"due_date":"2030-05-21"}
+```
+
+Both write paths lock the actor membership and project before inspecting assignments. A contractor role change or deactivation returns 409 while any current assignment in that project points to a defect other than Closed. Finish the review of any submitted repair before attempting a handover. Ended intervals and closed defects do not block membership changes. A missing assignment table blocks contractor removal regardless of schema version.
+
+[Project members](screenshots/sda-9-team.png) · [Blocked deactivation](screenshots/sda-9-removal-blocked.png) · [Blocked role change](screenshots/sda-9-role-blocked.png) · [Reassigned after refresh](screenshots/sda-9-handover.png) · [Incoming contractor](screenshots/sda-9-assignee.png) · [Successful deactivation](screenshots/sda-9-removed.png)
+
 ## Database and audit
+
+Merge revision `900aa94a02f8` joins `d914ec327a50` and `f4c2a9d17b30` without changing historical revisions. From an empty database or either parent, check the database URL and run `python -m alembic upgrade head` from backend. Verify `current`, `heads` and `check`. Upgrade before starting the integrated API.
 
 Revision `d914ec327a50` follows `af13c4db81e2`. It keeps the existing `(project_id, user_id)` primary key, role constraint and foreign keys. Existing memberships start at version 1. Earlier activity is not reconstructed. `membership_events` records additions (including a new project's first engineer), role changes, deactivations and restorations. Each row contains the project, subject, version, actor, timestamp, action, old role and resulting role. Composite references preserve both participants in that project.
 
@@ -82,8 +99,7 @@ The application only appends membership events. Database-level immutability rema
 
 ## Integration
 
-- **Asaad, SDA-14 and SDA-15** — Use active project membership, `require_project_contractor` and the project, contractor and defect IDs with `ended_at IS NULL`. Keep the contractor membership locked while assigning. The SDA-9 guard blocks changes for open assignments. A missing table is treated as pre-assignment only at the known standalone revision `d914ec327a50`. Other unknown revisions block contractor removal until the schema is verified. Coordinate any intervening migration with this guard.
-- **SDA-14 migrations** — Retain the model imports for membership events, AI suggestions, assignments and repair submissions in Alembic. Reconcile `d914ec327a50` and `f4c2a9d17b30` in a reviewed merge revision when integrating both branches. Run fresh and existing upgrades and verify a single head. Do not rewrite either historical migration.
+- **Asaad, SDA-14 and SDA-15** — Use active project membership, `require_project_contractor` and the project, contractor and defect IDs with `ended_at IS NULL`. Keep the contractor membership locked while assigning. The SDA-9 guard blocks changes for open assignments. Synchronize PR #13 with the integrated base and retest dashboard access after handover and removal.
 - **SDA-16** — Use `get_current_user_for_write`, `require_current_assignment(..., for_update=True)` in `app.services.defect_visibility`, an active project check and the permitted workflow transition before persisting repair evidence. Check project and defect access on downloads too.
 - **SDA-17** — Require `get_current_user_for_write`, locked `require_project_engineer` and `require_active_project`, then lock the project-scoped defect and validate the submission and workflow transition. Contractors cannot approve, verify, reject or close defects.
 - **Karim, SDA-18 through SDA-20** — Keep membership events separate from defect status history. Enforce append-only access and retain actor references. Authorize the defect and evidence before PDF rendering. Exercise revocation and contractor reassignment with independent authenticated sessions during lifecycle testing.
@@ -105,4 +121,10 @@ $py = '.\.venv\Scripts\python.exe'
 & $py -m ruff format --check .
 ```
 
-The standalone tests use temporary PostgreSQL assignment rows and independent sessions for the concurrency race. Run the [browser setup](SDA-11.md#verification) with the production build and `node --test tests/browser/sda-9-members.cjs` from the root. This mobile regression intercepts API calls. For full verification use two synthetic accounts, a separate isolated application database and private test storage. Add a contractor, check a denied write, promote and demote using the same sessions, deactivate, then reload the contractor's project URL. Confirm loss of access and retention of earlier evidence.
+The tests use real assignment tables and independent sessions for competing membership and assignment writes. Run the [browser setup](SDA-11.md#verification) with the production build and `node --test tests/browser/sda-9-members.cjs` from the root. This mobile regression intercepts API calls. For full verification use an engineer and two synthetic contractor accounts, a separate isolated application database and private test storage. Add a contractor, check a denied write, promote and demote using the same sessions, deactivate, then reload the contractor's project URL. Confirm loss of access and retention of earlier evidence.
+
+## Integrated verification
+
+With dev at `82af84f`, 198 backend tests passed without failures or skips. PostgreSQL 17 passed fresh installation, upgrades from both populated parents, disposable downgrade and re-upgrade and schema checks. The two upgrade paths retained two assignment intervals and seven membership events respectively, along with the shared defect and photo records. The concurrency test uses independent engineers and verifies that assignment and deactivation cannot both succeed.
+
+ESLint, production build and seven sequential browser tests covering SDA-9 and SDA-11 through SDA-14 passed. The separate local browser run used synthetic accounts and isolated storage. It approved without AI, blocked deactivation and promotion, then handed over the defect and verified private evidence access in existing sessions. Restoration and role changes refreshed the contractor selector. One original photo remained after reload. The database recorded three defect events separately from membership changes. Repair submission, verification and the complete seven-event workflow remain downstream checks.

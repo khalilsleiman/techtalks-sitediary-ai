@@ -5,11 +5,12 @@ from uuid import UUID, uuid4
 
 import pytest
 from PIL import Image
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.core import dependencies
 from app.models.defect import Defect
+from app.models.defect_assignment import DefectAssignment
 from app.models.defect_status_history import DefectStatusHistory
 from app.models.photo import Photo
 from app.models.project import Project
@@ -282,23 +283,20 @@ def test_nested_access_and_revocation(client, draft, bucket, db_session, inspect
         client.get(image_url.replace(str(project.id), str(uuid4()))).status_code == 404
     )
 
-    # Exercise the read contract of the separately deployed SDA-14 table.
-    db_session.execute(
-        text(
-            "CREATE TEMPORARY TABLE defect_assignments "
-            "(project_id uuid, defect_id uuid, contractor_id uuid, ended_at timestamptz)"
-        )
-    )
     member.role = "contractor"
     db_session.commit()
     assert client.get(image_url).status_code == 404
     canonical = f"/defects/{created['id']}/photos/{photo}"
     assert client.get(canonical).status_code == 404
     assert client.get(route).json() == []
-    db_session.execute(
-        text("INSERT INTO defect_assignments VALUES (:p, :d, :c, NULL)"),
-        {"p": project.id, "d": created["id"], "c": member.user_id},
+    assignment = DefectAssignment(
+        project_id=project.id,
+        defect_id=UUID(created["id"]),
+        contractor_id=member.user_id,
+        assigned_by=member.user_id,
+        due_date=datetime.now(UTC).date(),
     )
+    db_session.add(assignment)
     db_session.commit()
     assert [d["id"] for d in client.get(route).json()] == [created["id"]]
     assert client.get(image_url).status_code == 200
@@ -312,7 +310,7 @@ def test_nested_access_and_revocation(client, draft, bucket, db_session, inspect
         ).status_code
         == 403
     )
-    db_session.execute(text("UPDATE defect_assignments SET ended_at = now()"))
+    assignment.ended_at = datetime.now(UTC)
     db_session.commit()
     assert client.get(image_url).status_code == 404
     assert client.get(canonical).status_code == 404

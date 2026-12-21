@@ -1,21 +1,17 @@
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import column, inspect, select, table, text
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
-from app.core.permissions import require_project_contractor, require_project_member
-from app.models.defect import Defect
-
-# Read only the SDA-14 columns needed for authorization. SDA-10 can be deployed
-# before that feature has installed its assignment table.
-assignments = table(
-    "defect_assignments",
-    column("project_id"),
-    column("defect_id"),
-    column("contractor_id"),
-    column("ended_at"),
+from app.core.permissions import (
+    require_active_project,
+    require_project_contractor,
+    require_project_member,
 )
+from app.models.defect import Defect
+from app.models.defect_assignment import DefectAssignment
+from app.services.workflow import DefectStatus
 
 
 def visible_defects(db: Session, project_id: UUID, user_id: UUID):
@@ -29,12 +25,12 @@ def visible_defects(db: Session, project_id: UUID, user_id: UUID):
         raise HTTPException(403, "You do not have access to defects in this project.")
     assigned = (
         select(1)
-        .select_from(assignments)
+        .select_from(DefectAssignment)
         .where(
-            assignments.c.project_id == Defect.project_id,
-            assignments.c.defect_id == Defect.id,
-            assignments.c.contractor_id == user_id,
-            assignments.c.ended_at.is_(None),
+            DefectAssignment.project_id == Defect.project_id,
+            DefectAssignment.defect_id == Defect.id,
+            DefectAssignment.contractor_id == user_id,
+            DefectAssignment.ended_at.is_(None),
         )
     )
     return query.where(assigned.exists())
@@ -61,15 +57,18 @@ def require_current_assignment(
 ) -> Defect:
     """For contractor actions. Lock membership and assignment during writes."""
     require_project_contractor(db, project_id, user_id, for_update=for_update)
+    if for_update:
+        # Match assignment writes before taking any assignment row locks.
+        require_active_project(db, project_id, for_update=True)
     defect = visible_defect(db, project_id, user_id, defect_id)
     if for_update:
         current = (
-            select(assignments.c.defect_id)
+            select(DefectAssignment.defect_id)
             .where(
-                assignments.c.project_id == project_id,
-                assignments.c.defect_id == defect_id,
-                assignments.c.contractor_id == user_id,
-                assignments.c.ended_at.is_(None),
+                DefectAssignment.project_id == project_id,
+                DefectAssignment.defect_id == defect_id,
+                DefectAssignment.contractor_id == user_id,
+                DefectAssignment.ended_at.is_(None),
             )
             .with_for_update(read=True)
         )
@@ -81,16 +80,16 @@ def require_current_assignment(
 def require_no_open_assignments(db: Session, project_id: UUID, user_id: UUID) -> None:
     """Call with the contractor membership locked against SDA-14 assignment."""
     if not inspect(db.connection()).has_table("defect_assignments"):
-        # Only the known pre-assignment schema can establish absence safely.
-        if db.scalars(text("SELECT version_num FROM alembic_version")).all() == [
-            "d914ec327a50"
-        ]:
-            return
         raise HTTPException(409, "Cannot verify current assignments.")
-    current = select(assignments.c.defect_id).where(
-        assignments.c.project_id == project_id,
-        assignments.c.contractor_id == user_id,
-        assignments.c.ended_at.is_(None),
+    current = (
+        select(DefectAssignment.defect_id)
+        .join(Defect, Defect.id == DefectAssignment.defect_id)
+        .where(
+            Defect.status != DefectStatus.CLOSED,
+            DefectAssignment.project_id == project_id,
+            DefectAssignment.contractor_id == user_id,
+            DefectAssignment.ended_at.is_(None),
+        )
     )
     if db.scalar(select(current.exists())):
         raise HTTPException(

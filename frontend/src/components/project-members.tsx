@@ -19,9 +19,10 @@ const button = "rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibo
 const primary = "rounded-lg bg-amber-400 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-500 disabled:opacity-50";
 const field = "mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-normal";
 
-export default function ProjectMembers({ project, refresh }: {
+export default function ProjectMembers({ project, refresh, onMembersLoaded }: {
   project: ProjectListItem;
   refresh: () => void;
+  onMembersLoaded: () => void;
 }) {
   const { user, csrfToken } = useAuth();
   const [members, setMembers] = useState<Member[] | null>(null);
@@ -66,6 +67,7 @@ export default function ProjectMembers({ project, refresh }: {
     setOpen(true);
     start(null);
     try {
+      onMembersLoaded();
       setMembers((await apiRequest<Member[]>(path)).data);
     } catch (err) {
       setMembers(null);
@@ -91,6 +93,7 @@ export default function ProjectMembers({ project, refresh }: {
       const { data } = await apiRequest<Member>(url, {
         method: adding ? "POST" : "PATCH", body, csrfToken, requestId: retry.current.id,
       });
+      onMembersLoaded();
       start(null);
       setNotice(data.full_name + (data.active ? " now has the " + data.role + " role." : " no longer has project access."));
       setMembers(null);

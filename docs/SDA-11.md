@@ -36,7 +36,7 @@ From `backend`, run `.\.venv\Scripts\python.exe -m alembic upgrade head` before 
 
 ## Access and API
 
-Sign in via `POST /auth/login` and retain the HttpOnly session cookie. Obtain `X-CSRF-Token` from the login response or `GET /auth/me`. Writes require that token, an active engineer membership, an active project and a fresh UUID `X-Request-ID`. The API checks project membership and the defect/photo relationship before opening storage. Engineers can view their project's saved evidence after archival. Contractor reads require a current assignment and the assignment table from separate work. The integrated migrations do not create that table.
+Sign in via `POST /auth/login` and retain the HttpOnly session cookie. Obtain `X-CSRF-Token` from the login response or `GET /auth/me`. Writes require that token, an active engineer membership, an active project and a fresh UUID `X-Request-ID`. The API checks project membership and the defect/photo relationship before opening storage. Engineers can view their project's saved evidence after archival. Contractor reads require a [current assignment](SDA-14.md) and active project membership.
 
 | Method and path | Contract |
 | --- | --- |

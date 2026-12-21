@@ -5,9 +5,10 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import delete, inspect, select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
+from app.models.defect_assignment import DefectAssignment
 from app.models.membership_event import MembershipEvent
 from app.models.project import Project
 from app.models.project_member import ProjectMember
@@ -218,21 +219,33 @@ def test_audit_failure_rolls_back(team, client, db_session, monkeypatch, inspect
     assert db_session.scalar(select(RequestReceipt)) is None
 
 
-def test_open_assignment_blocks_change(team, inspection, client, db_session):
+def test_open_assignment_blocks_change(
+    team, inspection, client, db_session, register_draft
+):
     path, user, token = team
     project = inspection[0]
     client.post(
         path, json={"email": user.email, "role": "contractor"}, headers=headers(token)
     ).raise_for_status()
-    db_session.execute(
-        text(
-            "CREATE TEMP TABLE defect_assignments (project_id uuid, contractor_id uuid, defect_id uuid, ended_at timestamptz) ON COMMIT DROP"
-        )
-    )
-    db_session.execute(
-        text("INSERT INTO pg_temp.defect_assignments VALUES (:p,:u,:d,NULL)"),
-        {"p": project.id, "u": user.id, "d": uuid4()},
-    )
+    draft = register_draft(
+        f"/projects/{project.id}/defects",
+        {"area_id": str(inspection[2].id), "description": "Test"},
+        headers(token),
+    ).json()["id"]
+    client.post(
+        f"/defects/{draft}/approval",
+        json={"expected_version": 1, "description": "Confirmed"},
+        headers={**headers(token), "Idempotency-Key": str(uuid4())},
+    ).raise_for_status()
+    client.post(
+        f"/defects/{draft}/assignment",
+        json={
+            "expected_version": 2,
+            "contractor_id": str(user.id),
+            "due_date": datetime.now(UTC).date().isoformat(),
+        },
+        headers={**headers(token), "Idempotency-Key": str(uuid4())},
+    ).raise_for_status()
     target = f"{path}/{user.id}"
     for change in [{"active": False}, {"role": "engineer"}]:
         assert (
@@ -241,7 +254,12 @@ def test_open_assignment_blocks_change(team, inspection, client, db_session):
             ).status_code
             == 409
         )
-    db_session.execute(text("UPDATE pg_temp.defect_assignments SET ended_at=now()"))
+    db_session.execute(
+        text(
+            "UPDATE defect_assignments SET ended_at=clock_timestamp() WHERE defect_id=:id"
+        ),
+        {"id": UUID(draft)},
+    )
     assert (
         client.patch(
             target,
@@ -264,20 +282,19 @@ def test_contractor_scope_including_evidence(
     image = f"/defects/{draft}/photos/{photo}"
     actor.role = "contractor"
     db_session.commit()
-    installed = inspect(db_session.connection()).has_table("defect_assignments")
-    assert client.get(record).status_code == (404 if installed else 403)
+    assert client.get(record).status_code == 404
     assert client.get(image).status_code == 404
     assert register_draft(path, payload, headers(token)).status_code == 403
-    db_session.execute(
-        text(
-            "CREATE TEMP TABLE defect_assignments (project_id uuid, contractor_id uuid, defect_id uuid, ended_at timestamptz) ON COMMIT DROP"
-        )
-    )
     assert client.get(record).status_code == 404
-    db_session.execute(
-        text("INSERT INTO pg_temp.defect_assignments VALUES (:p,:u,:d,NULL)"),
-        {"p": project.id, "u": actor.user_id, "d": UUID(draft)},
+    assignment = DefectAssignment(
+        project_id=project.id,
+        defect_id=UUID(draft),
+        contractor_id=actor.user_id,
+        assigned_by=actor.user_id,
+        due_date=datetime.now(UTC).date(),
     )
+    db_session.add(assignment)
+    db_session.flush()
     assert require_current_assignment(
         db_session, project.id, actor.user_id, UUID(draft), for_update=True
     ).id == UUID(draft)
@@ -314,7 +331,8 @@ def test_contractor_scope_including_evidence(
         ).status_code
         == 403
     )
-    db_session.execute(text("UPDATE pg_temp.defect_assignments SET ended_at=now()"))
+    assignment.ended_at = datetime.now(UTC)
+    db_session.flush()
     assert client.get(record).status_code == 404
     assert client.get(image).status_code == 404
 
@@ -394,9 +412,6 @@ def test_unknown_assignment_schema_blocks_contractors(
     client.post(
         path, json={"email": user.email, "role": "contractor"}, headers=headers(token)
     ).raise_for_status()
-    db_session.execute(
-        text("CREATE TEMP TABLE alembic_version (version_num varchar) ON COMMIT DROP")
-    )
     response = client.patch(
         f"{path}/{user.id}",
         headers=headers(token),
