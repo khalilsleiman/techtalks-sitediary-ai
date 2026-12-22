@@ -11,8 +11,8 @@ IP_LIMIT = 20
 WINDOW_SECONDS = 60
 
 
-class LoginRateLimiter:
-    """Thread-safe, in-memory login rate limiter."""
+class SlidingWindowLimiter:
+    """Thread-safe rate limits within this API process."""
 
     def __init__(self):
         self._attempts: dict[str, deque[float]] = {}
@@ -30,19 +30,7 @@ class LoginRateLimiter:
             if not attempts:
                 del self._attempts[key]
 
-    def check(self, email: str, ip_address: str) -> None:
-        normalized_email = email.strip().casefold()
-
-        account_hash = hashlib.sha256(normalized_email.encode("utf-8")).hexdigest()
-
-        account_key = f"account:{account_hash}"
-        ip_key = f"ip:{ip_address}"
-
-        limits = (
-            (account_key, ACCOUNT_LIMIT),
-            (ip_key, IP_LIMIT),
-        )
-
+    def check_limits(self, limits: tuple[tuple[str, int], ...], message: str) -> None:
         with self._lock:
             now = time.monotonic()
 
@@ -65,7 +53,7 @@ class LoginRateLimiter:
             if retry_after:
                 raise HTTPException(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    detail=("Too many login attempts. Please try again later."),
+                    detail=message,
                     headers={
                         "Retry-After": str(retry_after),
                     },
@@ -81,4 +69,15 @@ class LoginRateLimiter:
             self._attempts.clear()
 
 
+class LoginRateLimiter(SlidingWindowLimiter):
+    def check(self, email: str, ip_address: str) -> None:
+        normalized = email.strip().casefold()
+        account_hash = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+        self.check_limits(
+            ((f"account:{account_hash}", ACCOUNT_LIMIT), (f"ip:{ip_address}", IP_LIMIT)),
+            "Too many login attempts. Please try again later.",
+        )
+
+
 login_rate_limiter = LoginRateLimiter()
+upload_rate_limiter = SlidingWindowLimiter()
