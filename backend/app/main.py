@@ -7,6 +7,8 @@ from app.api.defects import defect_router
 from app.api.defects import router as defects_router
 from app.api.projects import router as projects_router
 from app.core.config import get_settings
+from app.api.history import router as history_router
+from app.api.reports import router as reports_router
 
 settings = get_settings()
 
@@ -45,6 +47,8 @@ app.include_router(projects_router)
 app.include_router(defects_router)
 app.include_router(defect_router)
 app.include_router(assignments_router)
+app.include_router(history_router)
+app.include_router(reports_router)
 
 
 @app.get("/health")

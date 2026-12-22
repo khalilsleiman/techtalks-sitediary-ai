@@ -9,6 +9,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    ForeignKeyConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -22,8 +23,12 @@ class DefectStatusHistory(Base):
     __tablename__ = "defect_status_history"
     __table_args__ = (
         UniqueConstraint("defect_id", "sequence_no", name="uq_history_defect_sequence"),
-        # Replace this constraint with the repair submission FK when that table lands.
-        CheckConstraint("submission_id IS NULL", name="ck_history_pending_repair_schema"),
+                ForeignKeyConstraint(
+            ["defect_id", "submission_id"],
+            ["repair_submissions.defect_id", "repair_submissions.id"],
+            name="fk_history_repair_submission",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint("sequence_no > 0", name="ck_history_sequence_positive"),
         CheckConstraint(f"new_status IN {STATUSES}", name="ck_history_new_status"),
         CheckConstraint(
