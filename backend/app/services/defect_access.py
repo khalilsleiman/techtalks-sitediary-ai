@@ -16,6 +16,7 @@ from app.models.defect import Defect
 from app.models.defect_assignment import DefectAssignment
 from app.models.project_member import ProjectMember
 from app.models.user import User
+from app.services.defect_visibility import visible_defect
 
 
 def latest_assignment(db: Session, defect_id: UUID) -> DefectAssignment | None:
@@ -25,7 +26,11 @@ def latest_assignment(db: Session, defect_id: UUID) -> DefectAssignment | None:
     return db.scalar(
         select(DefectAssignment)
         .where(DefectAssignment.defect_id == defect_id)
-        .order_by(DefectAssignment.assigned_at.desc())
+        .order_by(
+            DefectAssignment.ended_at.is_(None).desc(),
+            DefectAssignment.assigned_at.desc(),
+            DefectAssignment.id.desc(),
+        )
         .limit(1)
     )
 
@@ -47,20 +52,4 @@ def get_visible_defect(
 
     membership = require_project_member(db, defect.project_id, user.id)
 
-    if membership.role == "engineer":
-        return defect, membership
-
-    current = db.scalar(
-        select(DefectAssignment).where(
-            DefectAssignment.defect_id == defect.id,
-            DefectAssignment.ended_at.is_(None),
-        )
-    )
-
-    if current is None or current.contractor_id != user.id:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Defect not found",
-        )
-
-    return defect, membership
+    return visible_defect(db, defect.project_id, user.id, defect_id), membership

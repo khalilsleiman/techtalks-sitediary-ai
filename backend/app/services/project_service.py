@@ -7,6 +7,7 @@ from app.core.permissions import (
     require_project_creation_permission,
     require_project_member,
 )
+from app.models.membership_event import record_membership
 from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.user import User
@@ -83,6 +84,8 @@ def create_project(
 
         db.add(membership)
         db.flush()
+
+        record_membership(db, membership, user.id, "added")
 
         # Build the operation response.
         response = ProjectCreateResponse(

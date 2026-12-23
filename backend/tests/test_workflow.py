@@ -25,7 +25,7 @@ def test_every_status_pair(current, new):
                 check_transition(current, new, role)
         return
 
-    check_transition(current, new, required_role)  
+    check_transition(current, new, required_role)
     wrong_role = next(r for r in ProjectRole if r != required_role)
     with pytest.raises(ForbiddenTransitionError):
         check_transition(current, new, wrong_role)
@@ -66,7 +66,7 @@ def test_acceptance_scenario_produces_seven_events():
         (DefectStatus.APPROVED, ProjectRole.ENGINEER),
         (DefectStatus.ASSIGNED, ProjectRole.ENGINEER),
         (DefectStatus.REPAIR_SUBMITTED, ProjectRole.CONTRACTOR),
-        (DefectStatus.CLOSED, ProjectRole.CONTRACTOR),  
+        (DefectStatus.CLOSED, ProjectRole.CONTRACTOR),
         (DefectStatus.REJECTED, ProjectRole.ENGINEER),
         (DefectStatus.REPAIR_SUBMITTED, ProjectRole.CONTRACTOR),
         (DefectStatus.CLOSED, ProjectRole.ENGINEER),
@@ -78,7 +78,7 @@ def test_acceptance_scenario_produces_seven_events():
         try:
             check_transition(current, new, role)
         except ForbiddenTransitionError:
-            continue 
+            continue
         events.append((current, new))
         current = new
 

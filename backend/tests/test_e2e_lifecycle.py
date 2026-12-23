@@ -1,51 +1,22 @@
-"""End-to-end defect lifecycle test (PRD v1.2 section 6, TDD v1.2 section 8.3).
+"""Real API through assignment. Only object storage and account setup are fixtures."""
 
-The test plays three users through the reference scenario by calling the API,
-exactly as the website would:
-
-    1. engineer1  creates the defect with the original photo      -> Draft
-    2. engineer1  approves it with the exact description          -> Approved
-    3. engineer1  assigns it to contractor1 with a due date       -> Assigned
-    4. contractor1 submits repair attempt 1 with a photo          -> Repair submitted
-    5. contractor1 tries to close it himself                      -> refused (403)
-    6. engineer2  rejects attempt 1                               -> Rejected
-    7. contractor1 submits repair attempt 2 with a photo          -> Repair submitted
-    8. engineer2  verifies attempt 2                              -> Closed
-    9. engineer2  downloads the defect PDF
-
-It is SKIPPED until every feature exists. To activate it:
-  - replace each "TODO" route/field below with the real one from the code,
-  - make sure the seed data exists (users, Test Project A, the area),
-  - delete the `pytestmark = pytest.mark.skip(...)` line.
-
-Routes marked "TDD" come from TDD section 5.2 and should already be correct.
-"""
-
-import uuid
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from uuid import UUID, uuid4
 
 import pytest
 from PIL import Image
+from pypdf import PdfReader
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
-pytestmark = pytest.mark.skip(
-    reason="Waiting for defects, assignment, repair and auth features (SDA E2E story)."
-)
-
-
-DESCRIPTION = (
-    "Diagonal plaster crack, about 40 cm, at the top-right corner of the bedroom window."
-)
-PROJECT_NAME = "Test Project A"
-AREA_NAME = "Block A / Floor 3 / Apt 3B / Bedroom"
-
-# TODO: emails used by the seed script. Passwords come from environment
-# variables (never written in code), e.g. SEED_PASSWORD.
-USERS = {
-    "engineer1": "engineer1@example.test",
-    "engineer2": "engineer2@example.test",
-    "contractor1": "contractor1@example.test",
-}
+from app.models.defect import Defect
+from app.models.defect_assignment import DefectAssignment
+from app.models.photo import Photo
+from app.models.repair_submission import RepairSubmission
+from app.models.user import User
+from app.services.audit import record_transition
+from app.services.workflow import DefectStatus, ProjectRole
 
 EXPECTED_STATUSES = [
     "Draft",
@@ -56,203 +27,265 @@ EXPECTED_STATUSES = [
     "Repair submitted",
     "Closed",
 ]
+DESCRIPTION = "Diagonal plaster crack at the upper corner of the bedroom window."
 
 
-def fake_photo(name: str, color: str) -> tuple[str, bytes, str]:
-    buffer = BytesIO()
-    Image.new("RGB", (640, 480), color).save(buffer, format="JPEG")
-    return (name, buffer.getvalue(), "image/jpeg")
-
-
-
-class UserClient:
-    def __init__(self, http, email: str, password: str):
-        self.http = http
-        self.csrf_token: str | None = None
-        self._login(email, password)
-
-    def _login(self, email: str, password: str) -> None:
-        # TODO: real login route and body (Khalil's auth feature).
-        response = self.http.post("/auth/login", json={"email": email, "password": password})
-        assert response.status_code == 200, response.text
-        # TODO: where the API returns the CSRF token (TDD 6.3 requires one
-        # for every state-changing request).
-        self.csrf_token = response.json()["data"].get("csrf_token")
-
-    def _headers(self) -> dict[str, str]:
-        headers = {"Idempotency-Key": str(uuid.uuid4())}  # TDD 5.2
-        if self.csrf_token:
-            headers["X-CSRF-Token"] = self.csrf_token  # TODO: real header name
-        return headers
-
-    def get(self, path: str):
-        return self.http.get(path)
-
-    def post(self, path: str, **kwargs):
-        return self.http.post(path, headers=self._headers(), **kwargs)
-
-    def put(self, path: str, **kwargs):
-        return self.http.put(path, headers=self._headers(), **kwargs)
-
-
-
-@pytest.fixture
-def app():
-    from app.main import app as fastapi_app  
-
-    return fastapi_app
-
-
-@pytest.fixture
-def make_user(app):
-    import os
-
-    from fastapi.testclient import TestClient
-
-    password = os.environ["SEED_PASSWORD"]  # TODO: match the seed script
-
-    def _make(name: str) -> UserClient:
-        return UserClient(TestClient(app), USERS[name], password)
-
-    return _make
-
-
-def find_project_and_area(engineer: UserClient) -> tuple[str, str]:
-    # TODO: real routes for listing projects and areas (API-01 / API-03).
-    projects = engineer.get("/projects").json()["data"]
-    project = next(p for p in projects if p["name"] == PROJECT_NAME)
-    areas = engineer.get(f"/projects/{project['id']}/areas").json()["data"]
-    area = next(a for a in areas if a["name"] == AREA_NAME)
-    return project["id"], area["id"]
-
-
-def history_of(user: UserClient, defect_id: str) -> list[dict]:
-    # TODO: confirm route once the history endpoint exists (Karim).
-    response = user.get(f"/defects/{defect_id}/history")
+def login(client, email, password):
+    client.cookies.clear()
+    response = client.post("/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200, response.text
-    return response.json()["data"]
+    return response.headers["X-CSRF-Token"]
 
 
+def headers(token):
+    return {
+        "X-CSRF-Token": token,
+        "X-Request-ID": str(uuid4()),
+        "Idempotency-Key": str(uuid4()),
+    }
 
 
-def test_reference_defect_lifecycle(make_user):
-    engineer1 = make_user("engineer1")
-    engineer2 = make_user("engineer2")
-    contractor1 = make_user("contractor1")
-    project_id, area_id = find_project_and_area(engineer1)
-
-    # Step 1: engineer1 registers the defect -> Draft (API-07)
-    # TODO: real route and field names (Hadi's feature).
-    response = engineer1.post(
-        f"/projects/{project_id}/defects",
-        data={"area_id": area_id},
-        files=[("photos", fake_photo("before_crack.jpg", "gray"))],
-    )
-    assert response.status_code == 201, response.text
-    defect = response.json()["data"]
-    defect_id, version = defect["defect_id"], defect["version"]
-    assert defect["status"] == "Draft"
-
-    # Step 2: engineer1 approves with the exact description -> Approved (API-11, TDD)
-    response = engineer1.post(
-        f"/defects/{defect_id}/approval",
-        json={"expected_version": version, "description": DESCRIPTION},
-    )
-    assert response.status_code == 200, response.text
-    data = response.json()["data"]
-    assert data["status"] == "Approved"
-    assert data["description"] == DESCRIPTION  
-    version = data["version"]
-
-    # Step 3: engineer1 assigns to contractor1 -> Assigned (API-12)
-    # TODO: real route, and how a contractor is identified (Asaad's feature).
-    response = engineer1.post(
-        f"/defects/{defect_id}/assignment",
+def assign(client, path, token, user, version):
+    response = client.post(
+        path + "/assignment",
+        headers=headers(token),
         json={
             "expected_version": version,
-            "contractor_email": USERS["contractor1"],
-            "due_date": (date.today() + timedelta(days=5)).isoformat(),
+            "contractor_id": str(user.id),
+            "due_date": (datetime.now(UTC).date() + timedelta(days=7)).isoformat(),
         },
     )
-    assert response.status_code in (200, 201), response.text
-    data = response.json()["data"]
-    assert data["status"] == "Assigned"
-    version = data["version"]
-
-    # Step 4: contractor1 submits attempt 1 -> Repair submitted (API-13, TDD)
-    response = contractor1.post(
-        f"/defects/{defect_id}/repair-submissions",
-        data={"expected_version": str(version)},
-        files=[("photos", fake_photo("after_repair_1.jpg", "orange"))],
-    )
-    assert response.status_code == 201, response.text
-    attempt1 = response.json()["data"]
-    assert attempt1["status"] == "Repair submitted"
-    assert attempt1["attempt_no"] == 1
-    version = attempt1["version"]
-
-    # Step 5: contractor1 tries to close his own repair -> 403, nothing changes (API-14, TDD)
-    response = contractor1.put(
-        f"/defects/{defect_id}/repair-submissions/{attempt1['submission_id']}/review",
-        json={"expected_version": version, "decision": "Verified"},
-    )
-    assert response.status_code == 403, response.text
-    assert response.json()["error"]["code"] == "FORBIDDEN"
-    assert len(history_of(engineer1, defect_id)) == 4 
-
-    # Step 6: engineer2 rejects attempt 1 -> Rejected (API-14, TDD)
-    response = engineer2.put(
-        f"/defects/{defect_id}/repair-submissions/{attempt1['submission_id']}/review",
-        json={"expected_version": version, "decision": "Rejected"},
-    )
     assert response.status_code == 200, response.text
-    data = response.json()["data"]
-    assert data["status"] == "Rejected"
-    version = data["version"]
 
-    # Step 7: contractor1 submits attempt 2 -> Repair submitted (API-13, TDD)
-    response = contractor1.post(
-        f"/defects/{defect_id}/repair-submissions",
-        data={"expected_version": str(version)},
-        files=[("photos", fake_photo("after_repair_2.jpg", "green"))],
-    )
-    assert response.status_code == 201, response.text
-    attempt2 = response.json()["data"]
-    assert attempt2["attempt_no"] == 2
-    assert attempt2["submission_id"] != attempt1["submission_id"] 
-    version = attempt2["version"]
 
-    # Step 8: engineer2 verifies attempt 2 -> Closed (API-14, TDD)
-    response = engineer2.put(
-        f"/defects/{defect_id}/repair-submissions/{attempt2['submission_id']}/review",
-        json={"expected_version": version, "decision": "Verified"},
-    )
-    assert response.status_code == 200, response.text
-    data = response.json()["data"]
-    assert data["status"] == "Closed"
-    assert data["decision"] == "Verified"
-    assert data["reviewed_at"]  
-
-    # The audit history: exactly seven events, in order, with the right people
-    events = history_of(engineer1, defect_id)
-    assert [e["new_status"] for e in events] == EXPECTED_STATUSES
-    # TODO: confirm field names returned by the history endpoint.
-    assert [e["actor_name"] for e in events] == [
-        "engineer1", "engineer1", "engineer1",
-        "contractor1", "engineer2", "contractor1", "engineer2",
+@pytest.fixture
+def assigned(client, db_session, test_user, register_draft):
+    engineer = db_session.get(User, UUID(test_user["id"]))
+    crew = [
+        User(
+            email=name + "@example.com",
+            full_name=name.title() + " Crew",
+            password_hash=engineer.password_hash,
+        )
+        for name in ("north", "south")
     ]
-    assert all(e["changed_at"] for e in events)
+    db_session.add_all(crew)
+    db_session.commit()
+    token = login(client, engineer.email, test_user["password"])
 
-    # Step 9: engineer2 downloads the PDF (API-15)
-    # TODO: real route once the PDF endpoint exists (Karim).
-    response = engineer2.get(f"/defects/{defect_id}/report.pdf")
-    assert response.status_code == 200, response.text
-    assert response.headers["content-type"] == "application/pdf"
+    def create(path, body):
+        response = client.post(path, headers=headers(token), json=body)
+        assert response.status_code == 201, response.text
+        return response.json()
 
-    from pypdf import PdfReader
+    project = (
+        "/projects/" + create("/projects", {"name": "Harbour House"})["project"]["id"]
+    )
+    for user in crew:
+        create(project + "/members", {"email": user.email, "role": "contractor"})
+    area = create(
+        project + "/areas",
+        {"building": "East wing", "floor": "Level 3", "room": "Bedroom"},
+    )
+    draft = register_draft(
+        project + "/defects",
+        {"area_id": area["id"], "description": DESCRIPTION},
+        headers(token),
+    )
+    assert draft.status_code == 201, draft.text
+    path = "/defects/" + draft.json()["id"]
+    approval = client.post(
+        path + "/approval",
+        headers=headers(token),
+        json={"expected_version": 1, "description": DESCRIPTION},
+    )
+    assert approval.status_code == 200, approval.text
+    assign(client, path, token, crew[0], 2)
+    return project, path, crew, engineer
 
-    reader = PdfReader(BytesIO(response.content))
-    text = "\n".join(page.extract_text() for page in reader.pages)
-    assert DESCRIPTION[:30] in text
-    assert "Rejected" in text and "Verified" in text
-    assert sum(len(page.images) for page in reader.pages) == 3  
+
+def test_manual_handover(client, assigned, test_user, bucket):
+    project, path, (first, second), engineer = assigned
+    history = path + "/history"
+    pdf = path + "/report.pdf"
+
+    def switch(user):
+        return login(client, user.email, test_user["password"])
+
+    events = client.get(history).json()
+    assert [e["new_status"] for e in events] == EXPECTED_STATUSES[:3]
+    assert len(PdfReader(BytesIO(client.get(pdf).content)).pages[0].images) == 1
+    reads = bucket.reads
+    switch(second)
+    assert client.get(history).status_code == 404
+    switch(first)
+    assert client.get(history).json() == events
+    assert client.get(pdf).status_code == 403
+    token = switch(engineer)
+    assign(client, path, token, second, 3)
+    switch(first)
+    assert client.get(history).status_code == client.get(pdf).status_code == 404
+    assert bucket.reads == reads
+    switch(second)
+    assert client.get(history).json() == events
+    token = switch(engineer)
+    assert (
+        "South Crew"
+        in PdfReader(BytesIO(client.get(pdf).content)).pages[0].extract_text()
+    )
+    assert (
+        client.patch(
+            f"{project}/members/{first.id}",
+            headers=headers(token),
+            json={"active": False, "expected_version": 1},
+        ).status_code
+        == 200
+    )
+    for method in ("PATCH", "PUT", "DELETE"):
+        assert (
+            client.request(method, history, headers=headers(token)).status_code == 405
+        )
+    assert client.get(history).json() == events
+    switch(first)
+    assert client.get(history).status_code == 404
+
+
+def verify_closed(client, path):
+    events = client.get(path + "/history").json()
+    assert [e["sequence_no"] for e in events] == list(range(1, 8))
+    assert [e["new_status"] for e in events] == EXPECTED_STATUSES
+    assert [e["attempt_no"] for e in events[3:]] == [1, 1, 2, 2]
+    ids = [e["submission_id"] for e in events[3:]]
+    assert ids[0] == ids[1] != ids[2] == ids[3] and all(ids)
+    assert [e["rejection_reason"] for e in events] == [None] * 4 + [
+        "Seal the remaining gap",
+        None,
+        None,
+    ]
+    report = PdfReader(BytesIO(client.get(path + "/report.pdf").content))
+    assert sum(len(page.images) for page in report.pages) == 3
+    text = " ".join(page.extract_text() for page in report.pages)
+    for value in (
+        "Seal the remaining gap",
+        "Rejected",
+        "Verified",
+        "Attempt 1",
+        "Attempt 2",
+        "Closed",
+    ):
+        assert value in text
+
+
+@pytest.mark.parametrize("handover", [False, True])
+def test_fixture_repair_history(
+    client, assigned, db_session, bucket, test_user, handover
+):
+    """Synthetic downstream data exercises the real history and PDF routes."""
+    _, path, (first, second), engineer = assigned
+    defect = db_session.get(Defect, UUID(path.split("/")[-1]))
+    assignment = db_session.scalar(
+        select(DefectAssignment).where(DefectAssignment.defect_id == defect.id)
+    )
+    for number, decision in enumerate(("Rejected", "Verified"), 1):
+        if number == 2 and handover:
+            db_session.commit()
+            token = login(client, engineer.email, test_user["password"])
+            assign(client, path, token, second, defect.version)
+            assignment = db_session.scalar(
+                select(DefectAssignment).where(
+                    DefectAssignment.defect_id == defect.id,
+                    DefectAssignment.ended_at.is_(None),
+                )
+            )
+        attempt = RepairSubmission(
+            defect_id=defect.id, assignment_id=assignment.id, attempt_no=number
+        )
+        db_session.add(attempt)
+        db_session.flush()
+        key = str(attempt.id)
+        data = BytesIO()
+        Image.new("RGB", (10, 10), "orange" if number == 1 else "green").save(
+            data, format="PNG"
+        )
+        bucket.objects[key] = data.getvalue()
+        db_session.add(
+            Photo(
+                defect_id=defect.id,
+                submission_id=attempt.id,
+                storage_key=key,
+                media_type="image/png",
+                uploaded_by=assignment.contractor_id,
+            )
+        )
+        record_transition(
+            db_session,
+            defect,
+            DefectStatus.REPAIR_SUBMITTED,
+            assignment.contractor_id,
+            ProjectRole.CONTRACTOR,
+            attempt.id,
+        )
+        attempt.decision = decision
+        attempt.reviewed_by = engineer.id
+        attempt.reviewed_at = datetime.now(UTC)
+        if number == 1:
+            attempt.rejection_reason = "Seal the remaining gap"
+        record_transition(
+            db_session,
+            defect,
+            DefectStatus.REJECTED if number == 1 else DefectStatus.CLOSED,
+            engineer.id,
+            ProjectRole.ENGINEER,
+            attempt.id,
+        )
+    db_session.commit()
+    db_session.expire_all()
+    verify_closed(client, path)
+    if handover:
+        from app.services.report_service import build_report
+
+        report = build_report(db_session, defect)
+        assert report.contractor_name == second.full_name
+        assert [a.contractor_name for a in report.attempts] == [
+            first.full_name,
+            second.full_name,
+        ]
+
+
+@pytest.mark.skip(
+    reason="SDA-16 upload and SDA-17 rejection and verification routes are absent"
+)
+def test_manual_reference_lifecycle(client, assigned):
+    _, path, _, _ = assigned
+    # Insert two real submissions, contractor denial and engineer reviews here.
+    verify_closed(client, path)
+
+
+def test_repair_reason_constraints(assigned, db_session):
+    _, path, _, engineer = assigned
+    defect_id = UUID(path.split("/")[-1])
+    assignment = db_session.scalar(
+        select(DefectAssignment).where(DefectAssignment.defect_id == defect_id)
+    )
+    for decision, reason in [
+        ("Rejected", None),
+        ("Rejected", " \t\n"),
+        ("Verified", "wrong"),
+        (None, "pending"),
+    ]:
+        with (
+            pytest.raises(IntegrityError, match="ck_repair_reason"),
+            db_session.begin_nested(),
+        ):
+            db_session.add(
+                RepairSubmission(
+                    defect_id=defect_id,
+                    assignment_id=assignment.id,
+                    attempt_no=1,
+                    decision=decision,
+                    rejection_reason=reason,
+                    reviewed_by=engineer.id if decision else None,
+                    reviewed_at=datetime.now(UTC) if decision else None,
+                )
+            )
+            db_session.flush()

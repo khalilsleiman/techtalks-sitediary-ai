@@ -6,6 +6,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
+from app.models.membership_event import MembershipEvent
 from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.request_receipt import RequestReceipt
@@ -47,6 +48,9 @@ def cleanup_concurrency_user(test_engine, user_id):
 
         db.execute(delete(RequestReceipt).where(RequestReceipt.actor_id == user_id))
 
+        db.execute(
+            delete(MembershipEvent).where(MembershipEvent.project_id.in_(project_ids))
+        )
         db.execute(delete(SiteArea).where(SiteArea.project_id.in_(project_ids)))
 
         db.execute(

@@ -40,6 +40,7 @@ test("AI review retries safely, renders plain text and reloads a stale draft", a
       return reply(latestAvailable ? [area, { ...area, id: "b", building: "West" }] : [area]);
     }
     if (path === "/projects/p/defects") return reply([draft]);
+    if (path === "/defects/d/history") return reply([]);
     if (path === "/projects/p/defects/d/photos") {
       return reply(latestAvailable ? [photo, { ...photo, id: "two" }] : [photo]);
     }

@@ -62,7 +62,9 @@ def defect(client, test_user, db_session, register_draft):
     db_session.add(project)
     db_session.flush()
 
-    area = SiteArea(project_id=project.id, building="Block A", floor="Floor 3", room="Bedroom")
+    area = SiteArea(
+        project_id=project.id, building="Block A", floor="Floor 3", room="Bedroom"
+    )
     db_session.add_all(
         [
             ProjectMember(project_id=project.id, user_id=engineer_id, role="engineer"),
@@ -123,7 +125,9 @@ def test_engineer_downloads_pdf(client, defect, test_user):
 
 
 def test_pdf_shows_responsible_contractor_and_due_date(client, defect, db_session):
-    contractor = add_contractor(db_session, defect["project_id"], "assigned@example.com")
+    contractor = add_contractor(
+        db_session, defect["project_id"], "assigned@example.com"
+    )
     db_session.add(
         DefectAssignment(
             project_id=defect["project_id"],
@@ -145,7 +149,9 @@ def test_pdf_shows_responsible_contractor_and_due_date(client, defect, db_sessio
 
 
 def test_assigned_contractor_gets_403(client, defect, db_session):
-    contractor = add_contractor(db_session, defect["project_id"], "assigned@example.com")
+    contractor = add_contractor(
+        db_session, defect["project_id"], "assigned@example.com"
+    )
     db_session.add(
         DefectAssignment(
             project_id=defect["project_id"],

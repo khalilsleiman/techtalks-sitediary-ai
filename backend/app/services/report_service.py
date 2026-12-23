@@ -4,6 +4,7 @@ pdf_report.py draws the PDF; this module only gathers the data and checks
 who may download it (PRD R5, BR-06; TDD API-15).
 """
 
+from contextlib import closing
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -45,9 +46,10 @@ def photo_loader(storage: PhotoStorage) -> PhotoLoader:
 
     def load(storage_key: str) -> bytes:
         try:
-            return storage.open(storage_key).read()
+            with closing(storage.open(storage_key)) as body:
+                return body.read()
         except Exception as error:
-            raise PhotoUnavailableError(f"Photo {storage_key} is unavailable.") from error
+            raise PhotoUnavailableError("Photo unavailable.") from error
 
     return load
 
@@ -90,6 +92,7 @@ def repair_attempts(db: Session, defect_id: UUID) -> list[RepairAttempt]:
             contractor_name=user_name(db, contractor_id) or "—",
             submitted_at=attempt.submitted_at,
             decision=attempt.decision,
+            rejection_reason=attempt.rejection_reason,
             reviewed_by=user_name(db, attempt.reviewed_by),
             reviewed_at=attempt.reviewed_at,
             photos=report_photos(
@@ -108,16 +111,18 @@ def build_report(db: Session, defect: Defect) -> DefectReport:
     history = [
         HistoryEvent(
             sequence_no=event.sequence_no,
+            attempt_no=attempt.attempt_no if attempt else None,
             previous_status=event.previous_status,
             new_status=event.new_status,
             actor_name=full_name,
             changed_at=event.changed_at,
         )
-        for event, full_name in history_with_actor_names(db, defect.id)
+        for event, full_name, attempt in history_with_actor_names(db, defect.id)
     ]
 
     return DefectReport(
         reference_code=defect.reference_code,
+        defect_id=str(defect.id),
         project_name=project.name,
         location=area_label(area),
         description=defect.description,
@@ -134,13 +139,11 @@ def build_report(db: Session, defect: Defect) -> DefectReport:
     )
 
 
-def export_defect_pdf(
+def require_report_access(
     db: Session,
     user: User,
     defect_id: UUID,
-    storage: PhotoStorage,
-) -> tuple[str, bytes]:
-    """Return (reference code, PDF bytes) for one defect."""
+) -> Defect:
 
     defect, membership = get_visible_defect(db, user, defect_id)
 
@@ -151,6 +154,12 @@ def export_defect_pdf(
             detail="Only project engineers can download defect reports",
         )
 
+    return defect
+
+
+def export_defect_pdf(
+    db: Session, defect: Defect, storage: PhotoStorage
+) -> tuple[str, bytes]:
     report = build_report(db, defect)
 
     try:

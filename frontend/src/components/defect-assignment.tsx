@@ -32,10 +32,11 @@ export function canAssign(status: string) {
 }
 
 // Share one request across expanded defects in this authenticated register.
-export function useContractors(projectId: string, session: string | null, enabled: boolean): ContractorOptions {
+export function useContractors(projectId: string, session: string | null, enabled: boolean, revision: number): ContractorOptions {
   const [result, setResult] = useState<(ContractorOptions & {
     projectId: string;
     session: string;
+    revision: number;
   }) | null>(null);
 
   useEffect(() => {
@@ -43,18 +44,18 @@ export function useContractors(projectId: string, session: string | null, enable
     const controller = new AbortController();
     apiRequest<Contractor[]>(`/projects/${projectId}/contractors`, { signal: controller.signal })
       .then(({ data }) => {
-        if (!controller.signal.aborted) setResult({ projectId, session, contractors: data, error: "" });
+        if (!controller.signal.aborted) setResult({ projectId, session, revision, contractors: data, error: "" });
       })
       .catch((reason) => {
         if (!controller.signal.aborted) setResult({
-          projectId, session, contractors: null,
+          projectId, session, revision, contractors: null,
           error: reason instanceof Error ? reason.message : "Unable to load contractors.",
         });
       });
     return () => controller.abort();
-  }, [enabled, projectId, session]);
+  }, [enabled, projectId, session, revision]);
 
-  return enabled && result?.projectId === projectId && result.session === session
+  return enabled && result?.projectId === projectId && result.session === session && result.revision === revision
     ? result : { contractors: null, error: "" };
 }
 
@@ -99,7 +100,8 @@ function utcToday() {
 export default function DefectAssignment({ projectId, options, defect, csrfToken, onAssigned, onReload }: Props) {
   const { contractors } = options;
   const [minimum, setMinimum] = useState(utcToday);
-  const [contractorId, setContractorId] = useState("");
+  const [selection, setContractorId] = useState("");
+  const contractorId = contractors?.some((c) => c.user_id === selection) ? selection : "";
   const [dueDate, setDueDate] = useState("");
   const [error, setError] = useState("");
   const [stale, setStale] = useState(false);

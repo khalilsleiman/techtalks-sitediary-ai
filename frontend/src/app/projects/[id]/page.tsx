@@ -10,6 +10,7 @@ import {
   type FormEvent,
 } from "react";
 
+import ProjectMembers from "../../../components/project-members";
 import ProjectDefects from "../../../components/project-defects";
 import WorkspaceLayout from "../../../components/workspace-layout";
 import { useAuth } from "../../../contexts/auth-context";
@@ -161,6 +162,7 @@ function ProjectDetailsContent({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [membersRevision, setMembersRevision] = useState(0);
 
   const [search, setSearch] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -486,7 +488,11 @@ function ProjectDetailsContent({
             </dl>
           </div>
 
-          <ProjectDefects project={project} areas={areas} onAreasLoaded={setAreas} />
+          <ProjectMembers project={project} refresh={refreshProject}
+            onMembersLoaded={() => setMembersRevision((value) => value + 1)} />
+
+          <ProjectDefects project={project} areas={areas} onAreasLoaded={setAreas}
+            membersRevision={membersRevision} />
 
           {/* Site area statistics */}
           <div className="grid gap-4 sm:grid-cols-3">

@@ -5,11 +5,11 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     Text,
     UniqueConstraint,
     func,
-    ForeignKeyConstraint,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -23,7 +23,7 @@ class DefectStatusHistory(Base):
     __tablename__ = "defect_status_history"
     __table_args__ = (
         UniqueConstraint("defect_id", "sequence_no", name="uq_history_defect_sequence"),
-                ForeignKeyConstraint(
+        ForeignKeyConstraint(
             ["defect_id", "submission_id"],
             ["repair_submissions.defect_id", "repair_submissions.id"],
             name="fk_history_repair_submission",

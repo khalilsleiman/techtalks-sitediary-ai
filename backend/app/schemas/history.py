@@ -13,4 +13,6 @@ class HistoryEventResponse(BaseModel):
     actor_id: UUID
     actor_name: str
     changed_at: datetime
+    attempt_no: int | None
+    rejection_reason: str | None
     submission_id: UUID | None

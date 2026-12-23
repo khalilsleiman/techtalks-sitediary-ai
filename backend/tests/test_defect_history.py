@@ -147,7 +147,9 @@ def test_allowed_transition_appends_one_event(client, defect, db_session):
         (DefectStatus.CLOSED, ProjectRole.ENGINEER, InvalidTransitionError),
     ],
 )
-def test_refused_transition_changes_nothing(defect, db_session, new_status, role, error):
+def test_refused_transition_changes_nothing(
+    defect, db_session, new_status, role, error
+):
     record = db_session.get(Defect, defect["id"])
     version_before = record.version
 
@@ -230,3 +232,27 @@ def test_history_requires_login(client, defect):
 
 def test_invalid_defect_id_gets_422(client, defect):
     assert client.get(history_url("not-a-uuid")).status_code == 422
+
+
+def test_inactive_account_loses_both_routes(client, defect, db_session, bucket):
+    db_session.get(User, defect["engineer_id"]).is_active = False
+    db_session.commit()
+    for suffix in ("history", "report.pdf"):
+        assert client.get(f"/defects/{defect['id']}/{suffix}").status_code == 401
+    assert bucket.reads == 0
+
+
+def test_rollback_restores_history_and_status(defect, db_session):
+    record = db_session.get(Defect, defect["id"])
+    with db_session.begin_nested() as transaction:
+        record_transition(
+            db_session,
+            record,
+            DefectStatus.APPROVED,
+            defect["engineer_id"],
+            ProjectRole.ENGINEER,
+        )
+        assert history_count(db_session, record.id) == 2
+        transaction.rollback()
+    assert record.status == "Draft"
+    assert history_count(db_session, record.id) == 1

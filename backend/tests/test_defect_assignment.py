@@ -1,18 +1,29 @@
 """SDA-14 acceptance criteria: engineers assign approved defects to contractors."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from threading import Barrier
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import delete, select, text
+from sqlalchemy.orm import Session
 
 from app.models.defect import Defect
 from app.models.defect_assignment import DefectAssignment
+from app.models.defect_status_history import DefectStatusHistory
+from app.models.membership_event import MembershipEvent
 from app.models.project import Project
 from app.models.project_member import ProjectMember
 from app.models.request_receipt import RequestReceipt
+from app.models.site_area import SiteArea
 from app.models.user import User
+from app.schemas.assignment import AssignmentRequest
+from app.schemas.membership import DeactivateMember
 from app.services.audit import get_history
+from app.services.defect_assignment import assign_defect
+from app.services.membership import change_membership
 
 
 def add_member(db, project_id, email, role, password_hash):
@@ -338,6 +349,10 @@ def test_current_assignment_follows_handover(
     }
     login(client, first.email, team["password"])
     assert client.get(path).json() == current.json()
+    photo_id = client.get(path.removesuffix("assignment") + "photos").json()[0]["id"]
+    image = f"/defects/{approved}/photos/{photo_id}"
+    original = client.get(image)
+    assert original.status_code == 200
     login(client, second.email, team["password"])
     assert client.get(path).status_code == 404
     token = login(client, test_user["email"], test_user["password"])
@@ -348,8 +363,10 @@ def test_current_assignment_follows_handover(
     assert updated["due_date"] == handover.json()["data"]["due_date"]
     login(client, first.email, team["password"])
     assert client.get(path).status_code == 404
+    assert client.get(image).status_code == 404
     login(client, second.email, team["password"])
     assert client.get(path).json() == updated
+    assert client.get(image).content == original.content
 
 
 def test_assignment_read_requires_project_access(
@@ -373,3 +390,166 @@ def test_assignment_read_requires_project_access(
     assert client.get(path).status_code == 404
     client.cookies.clear()
     assert client.get(path).status_code == 401
+
+
+def test_membership_requires_every_open_defect_handed_over(
+    client, inspection, team, approved, register_draft, db_session
+):
+    project, _, area, token = inspection
+    first, second = team["contractor1"].id, team["contractor2"].id
+    path = f"/projects/{project.id}/members/{first}"
+
+    def change(**fields):
+        return client.patch(
+            path,
+            json={"expected_version": 1, **fields},
+            headers={"X-Request-ID": str(uuid4()), "X-CSRF-Token": token},
+        )
+
+    other = register_draft(
+        f"/projects/{project.id}/defects",
+        {"area_id": str(area.id), "description": "Another crack"},
+        {"X-Request-ID": str(uuid4()), "X-CSRF-Token": token},
+    ).json()["id"]
+    client.post(
+        f"/defects/{other}/approval",
+        headers=headers(token),
+        json={"expected_version": 1, "description": "Confirmed"},
+    ).raise_for_status()
+    for defect in [approved, other]:
+        assign(client, defect, token, first).raise_for_status()
+    assign(client, approved, token, second, version=3).raise_for_status()
+    for response in [change(active=False), change(role="engineer")]:
+        assert response.status_code == 409
+        assert "Reassign" in response.json()["detail"]
+    assign(client, other, token, second, version=3).raise_for_status()
+    assert change(active=False).status_code == 200
+    assert assign(client, other, token, first, version=4).status_code == 422
+    rows = db_session.scalars(
+        select(DefectAssignment).where(DefectAssignment.project_id == project.id)
+    ).all()
+    assert len(rows) == 4
+    assert all((r.ended_at is None) == (r.contractor_id == second) for r in rows)
+    assert len(get_history(db_session, approved)) == 3
+
+
+def test_closed_defect_does_not_block_role_change(
+    client, inspection, team, approved, db_session
+):
+    project, _, _, token = inspection
+    uid = team["contractor1"].id
+    assign(client, approved, token, uid).raise_for_status()
+    # Simulate an existing closed record without implementing repair transitions.
+    db_session.get(Defect, approved).status = "Closed"
+    db_session.commit()
+    result = client.patch(
+        f"/projects/{project.id}/members/{uid}",
+        json={"expected_version": 1, "role": "engineer"},
+        headers={"X-Request-ID": str(uuid4()), "X-CSRF-Token": token},
+    )
+    assert result.status_code == 200
+    assert result.json()["role"] == "engineer"
+
+
+def test_assignment_and_deactivation_are_serialized(test_engine):
+    project, actor, other, crew, area, defect = [uuid4() for _ in range(6)]
+    with Session(test_engine) as db, db.begin():
+        for uid in [actor, other, crew]:
+            db.add(
+                User(
+                    id=uid,
+                    email=f"{uid}@example.com",
+                    full_name="Crew",
+                    password_hash="unused",
+                )
+            )
+        db.flush()
+        db.add(Project(id=project, name="Assignment race", created_by=actor))
+        db.flush()
+        for uid in [actor, other, crew]:
+            db.add(
+                ProjectMember(
+                    project_id=project,
+                    user_id=uid,
+                    role="contractor" if uid == crew else "engineer",
+                )
+            )
+        db.add(SiteArea(id=area, project_id=project, building="Test"))
+        db.flush()
+        db.add(
+            Defect(
+                id=defect,
+                project_id=project,
+                area_id=area,
+                created_by=actor,
+                reference_code=str(defect),
+                description="Crack",
+                status="Approved",
+                version=2,
+            )
+        )
+    gate = Barrier(2)
+
+    def run(assignment):
+        with Session(test_engine) as db:
+            db.execute(text("SET LOCAL lock_timeout = '5s'"))
+            gate.wait(timeout=10)
+            try:
+                if assignment:
+                    assign_defect(
+                        db,
+                        defect,
+                        actor,
+                        uuid4(),
+                        AssignmentRequest(
+                            expected_version=2, contractor_id=crew, due_date=due()
+                        ),
+                    )
+                else:
+                    change_membership(
+                        db,
+                        project,
+                        other,
+                        uuid4(),
+                        DeactivateMember(active=False, expected_version=1),
+                        crew,
+                    )
+                return 200
+            except HTTPException as exc:
+                if exc.status_code == 409:
+                    assert "Reassign" in exc.detail
+                return exc.status_code
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(run, [True, False]))
+        assert results in ([200, 409], [422, 200])
+        with Session(test_engine) as db:
+            member = db.get(ProjectMember, (project, crew))
+            current = db.scalar(
+                select(DefectAssignment).where(DefectAssignment.defect_id == defect)
+            )
+            assert member.active == (current is not None) == (results[0] == 200)
+            assert (member.removed_at is None) == member.active
+    finally:
+        with Session(test_engine) as db, db.begin():
+            db.execute(
+                delete(RequestReceipt).where(
+                    RequestReceipt.actor_id.in_([actor, other])
+                )
+            )
+            db.execute(
+                delete(DefectStatusHistory).where(
+                    DefectStatusHistory.defect_id == defect
+                )
+            )
+            for model in [
+                DefectAssignment,
+                Defect,
+                SiteArea,
+                MembershipEvent,
+                ProjectMember,
+            ]:
+                db.execute(delete(model).where(model.project_id == project))
+            db.execute(delete(Project).where(Project.id == project))
+            db.execute(delete(User).where(User.id.in_([actor, other, crew])))

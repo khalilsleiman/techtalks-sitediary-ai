@@ -7,6 +7,7 @@ import InspectionPhotos from "./inspection-photos";
 import { useAuth } from "../contexts/auth-context";
 import { ApiError, apiRequest } from "../lib/api";
 import { getSiteAreas, type ProjectListItem, type SiteArea } from "../lib/projects";
+import DefectHistory from "./defect-history";
 import DefectReportButton from "./defect-report-button";
 
 type Defect = {
@@ -34,9 +35,10 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unable to reach the defect register.";
 }
 
-export default function ProjectDefects({ project, areas, onAreasLoaded }: {
+export default function ProjectDefects({ project, areas, onAreasLoaded, membersRevision }: {
   project: ProjectListItem;
   areas: SiteArea[];
+  membersRevision: number;
   onAreasLoaded: (areas: SiteArea[]) => void;
 }) {
   const { csrfToken } = useAuth();
@@ -61,7 +63,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
   const needsContractors = writable && !loadingError && !!defects?.some(
     (item) => expanded.has(item.id) && canAssign(item.status),
   );
-  const options = useContractors(project.id, csrfToken, needsContractors);
+  const options = useContractors(project.id, csrfToken, needsContractors, membersRevision);
   const activeAreas = areas.filter((area) => area.active);
 
   useEffect(() => {
@@ -265,10 +267,11 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
                           setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
                         },
                       } : undefined} />}
-                      {project.role === "engineer" && (
-                        <DefectReportButton defectId={defect.id} reference={defect.reference_code} />
-                      )}
-                      {writable && defect.status === "Draft" && !editor && !reviewId && (
+                    {expanded.has(defect.id) && <DefectHistory key={defect.version} defectId={defect.id} />}
+                    {project.role === "engineer" && (
+                      <DefectReportButton defectId={defect.id} reference={defect.reference_code} />
+                    )}
+                    {writable && defect.status === "Draft" && !editor && !reviewId && (
                       <div className="flex flex-wrap gap-4">
                         <button className="text-sm font-semibold underline" onClick={() => open(defect)}>Edit Draft</button>
                         <button className="text-sm font-semibold underline" onClick={() => {

@@ -4,9 +4,9 @@
 
 SiteDiary AI helps engineers document construction defects, keep inspection photographs private and correct drafts as site conditions change.
 
-**Available in this integration** — Sign in, restore a session, create projects and site areas, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The database records creation, approval and first assignment events.
+**Available in this integration** — Sign in, restore a session, create projects and site areas, manage project members, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The database records creation, approval and first assignment events.
 
-**Planned or on feature branches** — Contractor dashboards, repair verification and PDF reporting. The inspection workflow runs without an AI key.
+**Planned or on feature branches** — Contractor dashboards, repair submission and verification. Engineers can download an individual PDF from defect details. The inspection workflow runs without an AI key.
 
 ## 1. Project Team
 
@@ -66,7 +66,7 @@ frontend/
   public/             Static assets
   package.json        Commands and dependencies
   package-lock.json   Locked npm dependency tree
-docs/                 Ownership, SDA-10 through SDA-13 guides and screenshots
+docs/                 Ownership, SDA-9 through SDA-14 guides and screenshots
 tests/browser/        Stale draft reload regression
 .github/workflows/    Backend CI
 setup.ps1             Windows dependency installer
@@ -210,7 +210,7 @@ Online test migrations and pytest check the PostgreSQL URL and verify `current_d
 
 ### Migration management
 
-The single head is `f4c2a9d17b30` (contractor assignment), following `af13c4db81e2` (AI suggestions), `e31c0a92b647` (approval category) and `ccf26b4df121` (inspection photographs). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
+The single head is `f13c28d93e92` (repair evidence), following `eba50d31ac42` (rejection reasons) and `6b0dd11b43c4` (audit and RBAC merge). The latter joins `a9f24a054cc8` (history to repair) with `900aa94a02f8`, itself joining `d914ec327a50` (membership audit) and `f4c2a9d17b30` (contractor assignment). Both follow `af13c4db81e2` (AI suggestions), `e31c0a92b647` (approval category) and `ccf26b4df121` (inspection photographs). For a schema change, inspect the current heads, register models in `backend/migrations/env.py` and review the generated revision and its parent. Test a fresh upgrade and the existing upgrade path. Coordinate competing heads before integration. Never edit applied shared revisions or stamp over missing tables.
 
 ## 8. Running the Application
 
@@ -269,7 +269,7 @@ Compare the complete audit with the production dependency audit. Review the depe
 
 ### Browser testing
 
-After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test --test-concurrency=1 tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs tests/browser/sda-14-assignment.cjs`. These regressions intercept API requests.
+After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test --test-concurrency=1 tests/browser/sda-9-members.cjs tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs tests/browser/sda-14-assignment.cjs`. These regressions intercept API requests.
 
 For a full check with the local backend and isolated storage, sign in, refresh, create a project and area, save a draft with photographs, check private previews, edit and refresh again. Sign out and confirm a protected URL requires login.
 
@@ -401,6 +401,7 @@ Report blockers and dependencies as early as possible.
 | `GET /health` and `POST /auth/login` | Public. Login verifies credentials and account status, applies rate limits and sets a session cookie. |
 | Protected reads | Use `Depends(get_current_user)`. Send the session cookie. GET requests need no CSRF header. |
 | Project and site area creation, defect registration and draft edits | Use `Depends(get_current_user_for_write)`. Send the cookie, `X-CSRF-Token` and a UUID `X-Request-ID`. Use a new ID per operation and reuse it only for an identical retry. |
+| Membership changes | Project engineers use `get_current_user_for_write` and a UUID `X-Request-ID`. Include `expected_version` for changes to an active membership. |
 | Engineer approval | Use `get_current_user_for_write` with a UUID `Idempotency-Key`. |
 | AI generation and review | Both use `get_current_user_for_write`. Generation also requires a UUID `X-Request-ID`. |
 | `POST /auth/logout` | Uses `require_csrf` and revokes the active session, clears the cookie and returns 204. |
@@ -413,7 +414,7 @@ The write dependency shares a validated session between CSRF and user checks for
 
 Successful authentication commits session activity before business logic. A later permission or validation failure can still leave that activity update in place. Keep pending business writes out of authentication dependencies. Apply project and role checks in the service layer and commit the domain changes, audit events and request receipt together where applicable.
 
-Creating a project requires `can_create_projects`. Site area and draft writes require active engineer membership on an active project. Enforce these checks server-side, scope queries to the project and verify evidence access before serving bytes. Contractor membership alone grants no engineer write permissions.
+Creating a project requires `can_create_projects`. Site area and draft writes require active engineer membership on an active project. Enforce these checks server-side, scope queries to the project and verify evidence access before serving bytes. Contractors can read their current assignments and associated private evidence. Engineers must hand over all unresolved assignments before changing or removing a contractor's role. See the [project permission matrix](docs/SDA-9.md#permission-matrix).
 
 ### API errors
 
@@ -462,11 +463,15 @@ The planned deployment uses Vercel for the frontend, Render for the API and Post
 
 ## 16. Project Documentation
 
+- [SDA-9 — Project members and access control](docs/SDA-9.md) covers roles, the permission matrix, audit events, assignment checks and screenshots.
 - [SDA-10 — Defect registration](docs/SDA-10.md) covers the engineer workflow, API, migrations, screenshots and tests.
 - [SDA-11 — Inspection photographs](docs/SDA-11.md) covers evidence handling, private storage, screenshots and conflict recovery.
 - [SDA-12 — Engineer approval](docs/SDA-12.md) covers evidence review, approval requests, audit history and conflict recovery.
 - [SDA-13 — Optional AI observations](docs/SDA-13.md) covers suggestion review, privacy and manual fallback.
 - [SDA-14 — Contractor assignment](docs/SDA-14.md) covers permissions, handovers, UTC dates and assignment history.
+- [SDA-18 Defect history](docs/SDA-18.md) covers visibility, sequencing and repair integration.
+- [SDA-19 Individual reports](docs/SDA-19.md) includes a [synthetic sample PDF](docs/samples/SDA-19-sample-report.pdf).
+- [SDA-20 Lifecycle tests](docs/SDA-20.md) distinguishes live routes from seeded repair data.
 - [Feature ownership](docs/FEATURE_OWNERSHIP.md) records responsibilities agreed at sprint planning.
 - The Product Requirements Document (PRD) and Technical Design Document (TDD) in Notion define scope, acceptance criteria, architecture, interfaces and security decisions. Record major changes there before integration.
 - Jira tracks sprint work and dependencies. Sprint reports summarize progress, blockers and priorities.
