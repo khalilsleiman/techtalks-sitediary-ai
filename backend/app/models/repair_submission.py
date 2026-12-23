@@ -1,4 +1,4 @@
-from datetime import datetime
+﻿from datetime import datetime
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -64,7 +64,7 @@ class RepairSubmission(Base):
     )
     assignment_id: Mapped[UUID]
     attempt_no: Mapped[int] = mapped_column(Integer)
-        notes: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
