@@ -68,7 +68,7 @@ def test_photos_are_required(client, site):
     assert submit(client, site, defect_id, 3, photos=0).status_code == 422
 
 
-def test_other_contractor_and_engineer_cannot_submit(client, site, site):
+def test_other_contractor_and_engineer_cannot_submit(client, site):
     defect_id = assigned(site, "contractor2")
     site["view_as"]("contractor1")
     assert submit(client, site, defect_id, 3).status_code == 404
