@@ -1,4 +1,4 @@
-"""SDA-16 acceptance criteria: contractors submit repair evidence."""
+﻿"""SDA-16 acceptance criteria: contractors submit repair evidence."""
 
 from io import BytesIO
 from uuid import uuid4
@@ -18,7 +18,7 @@ def png(color="red"):
     return buffer.getvalue()
 
 
-def submit(client, defect_id, version, *, photos=1, notes=None, key=None):
+def submit(client, site, defect_id, version, *, photos=1, notes=None, key=None):
     files = [("photos", (f"repair{i}.png", png(), "image/png")) for i in range(photos)]
     files.append(("expected_version", (None, str(version))))
     if notes is not None:
@@ -27,7 +27,7 @@ def submit(client, defect_id, version, *, photos=1, notes=None, key=None):
         f"/defects/{defect_id}/repair-submissions",
         files=files,
         headers={
-            "X-CSRF-Token": client.cookies.get("csrf_token", "") or "",
+            "X-CSRF-Token": site["csrf"](),
             "Idempotency-Key": str(key or uuid4()),
         },
     )
@@ -41,7 +41,7 @@ def test_assigned_contractor_submits_repair(client, site, db_session):
     defect_id = assigned(site)
     site["view_as"]("contractor1")
 
-    response = submit(client, defect_id, 3, photos=2, notes="Crack filled and sealed")
+    response = submit(client, site, defect_id, 3, photos=2, notes="Crack filled and sealed")
 
     assert response.status_code == 201, response.text
     data = response.json()["data"]
@@ -65,36 +65,36 @@ def test_assigned_contractor_submits_repair(client, site, db_session):
 def test_photos_are_required(client, site):
     defect_id = assigned(site)
     site["view_as"]("contractor1")
-    assert submit(client, defect_id, 3, photos=0).status_code == 422
+    assert submit(client, site, defect_id, 3, photos=0).status_code == 422
 
 
-def test_other_contractor_and_engineer_cannot_submit(client, site):
+def test_other_contractor_and_engineer_cannot_submit(client, site, site):
     defect_id = assigned(site, "contractor2")
     site["view_as"]("contractor1")
-    assert submit(client, defect_id, 3).status_code == 404
+    assert submit(client, site, defect_id, 3).status_code == 404
 
     site["as_engineer"]()
-    assert submit(client, defect_id, 3).status_code == 403
+    assert submit(client, site, defect_id, 3).status_code == 403
 
 
 def test_second_submission_waits_for_review(client, site):
     defect_id = assigned(site)
     site["view_as"]("contractor1")
-    assert submit(client, defect_id, 3).status_code == 201
-    assert submit(client, defect_id, 4).status_code == 409
+    assert submit(client, site, defect_id, 3).status_code == 201
+    assert submit(client, site, defect_id, 4).status_code == 409
 
 
 def test_resubmission_after_rejection_keeps_old_evidence(client, site, db_session):
     defect_id = assigned(site)
     site["view_as"]("contractor1")
-    first = submit(client, defect_id, 3, notes="First try").json()["data"]
+    first = submit(client, site, defect_id, 3, notes="First try").json()["data"]
 
     # The review story owns rejection; set the state directly here.
     defect = db_session.get(Defect, defect_id)
     defect.status = "Rejected"
     db_session.commit()
 
-    second = submit(client, defect_id, defect.version, notes="Second try")
+    second = submit(client, site, defect_id, defect.version, notes="Second try")
     assert second.status_code == 201, second.text
     assert second.json()["data"]["attempt_no"] == 2
 
@@ -107,7 +107,7 @@ def test_resubmission_after_rejection_keeps_old_evidence(client, site, db_sessio
 def test_engineer_sees_notes_and_photos(client, site):
     defect_id = assigned(site)
     site["view_as"]("contractor1")
-    data = submit(client, defect_id, 3, notes="Replaced tile").json()["data"]
+    data = submit(client, site, defect_id, 3, notes="Replaced tile").json()["data"]
 
     site["as_engineer"]()
     attempts = client.get(f"/defects/{defect_id}/repair-submissions")
@@ -128,7 +128,7 @@ def test_retry_with_same_key_returns_same_attempt(client, site):
     defect_id = assigned(site)
     site["view_as"]("contractor1")
     key = uuid4()
-    first = submit(client, defect_id, 3, key=key)
-    again = submit(client, defect_id, 3, key=key)
+    first = submit(client, site, defect_id, 3, key=key)
+    again = submit(client, site, defect_id, 3, key=key)
     assert first.status_code == 201 and again.status_code in (200, 201)
     assert again.json()["data"]["submission_id"] == first.json()["data"]["submission_id"]

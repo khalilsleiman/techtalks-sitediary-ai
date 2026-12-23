@@ -96,6 +96,8 @@ def site(client, inspection, register_draft, db_session, test_user):
         "approved_defect": approved_defect,
         "assign": assign,
         "view_as": view_as,
+        "as_engineer": as_engineer,
+        "csrf": lambda: session["token"],
     }
 
 
