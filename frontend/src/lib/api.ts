@@ -94,3 +94,31 @@ export async function apiRequest<T>(
     headers: response.headers,
   };
 }
+
+export async function apiDownload(
+  endpoint: string,
+  options: RequestInit = {},
+): Promise<Blob> {
+  const response = await fetch(apiUrl(endpoint), {
+    ...options,
+    credentials: "include",
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    const errorBody = await response.json().catch(() => null);
+
+    const message =
+      typeof errorBody?.detail === "string"
+        ? errorBody.detail
+        : `Request failed with status ${response.status}.`;
+
+    throw new ApiError(
+      response.status,
+      message,
+      errorBody?.detail,
+    );
+  }
+
+  return response.blob();
+}

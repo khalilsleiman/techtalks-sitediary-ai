@@ -5,6 +5,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Text,
     UniqueConstraint,
@@ -21,8 +22,12 @@ class Photo(Base):
         Index("ix_photos_defect_submission", "defect_id", "submission_id"),
         UniqueConstraint("defect_id", "id", name="uq_photos_defect_id_id"),
         CheckConstraint("btrim(storage_key) <> ''", name="ck_photos_storage_key"),
-        # Replace with the composite repair-submission FK when repair uploads land.
-        CheckConstraint("submission_id IS NULL", name="ck_photos_inspection_only"),
+        ForeignKeyConstraint(
+            ["defect_id", "submission_id"],
+            ["repair_submissions.defect_id", "repair_submissions.id"],
+            name="fk_photo_repair",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "media_type IN ('image/jpeg', 'image/png')", name="ck_photos_media_type"
         ),

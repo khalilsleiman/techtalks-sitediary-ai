@@ -3,7 +3,7 @@ import AssignmentView from "./AssignmentView";
 
 async function AssignmentContent({ params }: { params: Promise<{ defectId: string }> }) {
   const { defectId } = await params;
-  return <AssignmentView defectId={defectId} />;
+  return <AssignmentView key={defectId} defectId={defectId} />;
 }
 
 export default function Page({ params }: { params: Promise<{ defectId: string }> }) {

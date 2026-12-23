@@ -35,6 +35,9 @@ class HistoryEntry(BaseModel):
     new_status: str
     actor_name: str
     changed_at: datetime
+    submission_id: UUID | None
+    attempt_no: int | None
+    rejection_reason: str | None
 
 
 class AssignedDefectDetail(AssignedDefect):

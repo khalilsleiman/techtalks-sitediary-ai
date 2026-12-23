@@ -213,11 +213,13 @@ def test_deactivated_membership_hides_defects(client, site, db_session):
 def test_dashboard_requires_sign_in(client):
     client.cookies.clear()
     assert client.get("/me/assigned-defects").status_code == 401
+
+
 def test_filter_by_project_and_status_across_two_projects(
     client, site, db_session, test_user
 ):
-    from app.models.site_area import SiteArea
     from app.models.project import Project
+    from app.models.site_area import SiteArea
 
     engineer = db_session.query(User).filter_by(email=test_user["email"]).one()
     contractor = site["people"]["contractor1"]
@@ -228,7 +230,9 @@ def test_filter_by_project_and_status_across_two_projects(
     db_session.flush()
     db_session.add_all(
         [
-            ProjectMember(project_id=project_b.id, user_id=engineer.id, role="engineer"),
+            ProjectMember(
+                project_id=project_b.id, user_id=engineer.id, role="engineer"
+            ),
             ProjectMember(
                 project_id=project_b.id, user_id=contractor.id, role="contractor"
             ),
@@ -267,3 +271,121 @@ def test_filter_by_project_and_status_across_two_projects(
     assert ids(project_a, "Assigned") == [str(a_assigned)]
     assert ids(project_b, "Rejected") == [str(b_rejected)]
     assert ids(project_b, "Assigned") == [str(b_assigned)]
+    membership = db_session.get(ProjectMember, (project_b.id, contractor.id))
+    membership.role = "engineer"
+    db_session.commit()
+    assert ids(project_b, "Rejected") == []
+    assert ids(project_a, "Assigned") == [str(a_assigned)]
+
+
+@pytest.mark.parametrize("change", ["removed", "engineer", "inactive_account"])
+def test_dashboard_rechecks_access(client, site, db_session, change):
+    defect = site["assign"](site["approved_defect"](), "contractor1")
+    site["view_as"]("contractor1")
+    path = "/me/assigned-defects"
+    assert len(client.get(path).json()) == 1
+    user = site["people"]["contractor1"]
+    member = db_session.get(ProjectMember, (site["project"].id, user.id))
+    if change == "removed":
+        member.removed_at = datetime.now(UTC)
+    elif change == "engineer":
+        member.role = "engineer"
+    else:
+        user.is_active = False
+    db_session.commit()
+    if change == "inactive_account":
+        assert (
+            client.get(path).status_code
+            == client.get(f"{path}/{defect}").status_code
+            == 401
+        )
+    else:
+        assert client.get(path).json() == []
+        assert client.get(f"{path}/{defect}").status_code == 404
+        assert client.get(f"/defects/{defect}/history").status_code == (
+            200 if change == "engineer" else 404
+        )
+
+
+def test_dashboard_filters_and_archived_read_only(client, site, db_session):
+    path = "/me/assigned-defects"
+    ids = [
+        site["assign"](site["approved_defect"](), "contractor1", days=n)
+        for n in (7, 2, 2)
+    ]
+    site["view_as"]("contractor1")
+    assert client.get(path + "?project_id=invalid").status_code == 422
+    assert client.get(path + "?project_id=" + str(uuid4())).json() == []
+    response = client.get(path)
+    assert response.headers["cache-control"] == "no-store"
+    assert [d["defect_id"] for d in response.json()] == [str(ids[i]) for i in (1, 2, 0)]
+    site["project"].status = "archived"
+    db_session.commit()
+    items = client.get(path).json()
+    assert len(items) == 3
+    assert all(
+        not d["needs_action"] and d["action_label"] == "Archived project" for d in items
+    )
+
+
+def test_dashboard_rejection_uses_shared_history(client, site, db_session, bucket):
+    from sqlalchemy import select
+
+    from app.models.defect_assignment import DefectAssignment
+    from app.models.repair_submission import RepairSubmission
+    from app.services.audit import record_transition
+    from app.services.workflow import DefectStatus, ProjectRole
+
+    defect_id = site["assign"](site["approved_defect"](), "contractor1")
+    defect = db_session.get(Defect, defect_id)
+    current = db_session.scalar(
+        select(DefectAssignment).where(DefectAssignment.defect_id == defect_id)
+    )
+    attempt = RepairSubmission(
+        defect_id=defect_id, assignment_id=current.id, attempt_no=1
+    )
+    db_session.add(attempt)
+    db_session.flush()
+    record_transition(
+        db_session,
+        defect,
+        DefectStatus.REPAIR_SUBMITTED,
+        current.contractor_id,
+        ProjectRole.CONTRACTOR,
+        attempt.id,
+    )
+    attempt.decision = "Rejected"
+    attempt.reviewed_by = current.assigned_by
+    attempt.reviewed_at = datetime.now(UTC)
+    attempt.rejection_reason = "Reseal the edge"
+    record_transition(
+        db_session,
+        defect,
+        DefectStatus.REJECTED,
+        current.assigned_by,
+        ProjectRole.ENGINEER,
+        attempt.id,
+    )
+    db_session.commit()
+    site["view_as"]("contractor1")
+    detail = client.get(f"/me/assigned-defects/{defect_id}")
+    assert detail.headers["cache-control"] == "no-store"
+    history = detail.json()["history"]
+    shared = client.get(f"/defects/{defect_id}/history").json()
+    assert history == [{k: v for k, v in h.items() if k != "actor_id"} for h in shared]
+    assert [h["sequence_no"] for h in history] == [1, 2, 3, 4, 5]
+    assert [h["rejection_reason"] for h in history] == [None] * 4 + ["Reseal the edge"]
+    assert history[-1]["attempt_no"] == 1 and history[-1]["submission_id"] == str(
+        attempt.id
+    )
+    reads = bucket.reads
+    assert client.get(f"/defects/{defect_id}/report.pdf").status_code == 403
+    assert bucket.reads == reads
+    site["assign"](defect_id, "contractor2", version=5)
+    site["view_as"]("contractor1")
+    for route in (
+        f"/me/assigned-defects/{defect_id}",
+        f"/defects/{defect_id}/history",
+        f"/projects/{site['project'].id}/defects/{defect_id}/photos",
+    ):
+        assert client.get(route).status_code == 404

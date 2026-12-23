@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useAssignmentData } from "./use-assignment-data";
+import { useState } from "react";
 
 import WorkspaceLayout from "../../components/workspace-layout";
 import {
@@ -48,35 +49,22 @@ function StatusPill({ defect }: { defect: AssignedDefect }) {
 }
 
 export default function AssignmentsPage() {
-  const [defects, setDefects] = useState<AssignedDefect[] | null>(null);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const { data: defects, error, retry } = useAssignmentData(getAssignedDefects);
   const [filter, setFilter] = useState<Filter>("all");
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getAssignedDefects(controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setDefects(data); })
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(reason instanceof Error ? reason.message : "Unable to load your assigned defects.");
-        }
-      });
-    return () => controller.abort();
-  }, [attempt]);
-
-  const visible = defects?.filter((defect) => matches(defect, filter)) ?? [];
+  const [projectId, setProjectId] = useState("");
+  const projects = new Map(defects?.map(({ project }) => [project.id, project.name]));
+  const selected = projects.has(projectId) ? projectId : "";
+  const scoped = defects?.filter((d) => !selected || d.project.id === selected) ?? [];
+  const visible = scoped.filter((d) => matches(d, filter));
 
   return (
     <WorkspaceLayout title="My assignments" description="Defects assigned to you for repair">
       {error ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          {error}{" "}
-          <button type="button" className="underline" onClick={() => {
-            setError(""); setDefects(null); setAttempt((previous) => previous + 1);
-          }}>Retry</button>
+          {error.message}{" "}
+          <button type="button" className="underline" onClick={retry}>Retry</button>
         </p>
-      ) : defects === null ? (
+      ) : !defects ? (
         <p role="status" className="text-sm text-slate-600">Loading your assigned defects…</p>
       ) : defects.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
@@ -85,14 +73,22 @@ export default function AssignmentsPage() {
         </div>
       ) : (
         <>
-          <nav aria-label="Filter defects" className="flex gap-2 overflow-x-auto pb-1">
+          <label className="grid gap-1 text-sm font-semibold sm:max-w-sm">
+            Project
+            <select value={selected} onChange={(e) => setProjectId(e.target.value)}
+              className="min-h-11 min-w-0 rounded-lg border border-slate-300 bg-white px-3 font-normal">
+              <option value="">All projects</option>
+              {Array.from(projects, ([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+          <nav aria-label="Filter defects" className="flex flex-wrap gap-2 pb-1">
             {filters.map((option) => (
               <button key={option.id} type="button" aria-pressed={option.id === filter}
                 onClick={() => setFilter(option.id)}
                 className={`min-h-11 shrink-0 rounded-full px-4 text-sm font-semibold ${
                   option.id === filter ? "bg-slate-900 text-white" : "border border-slate-300 bg-white text-slate-700"
                 }`}>
-                {option.label} <span className="opacity-70">{defects.filter((d) => matches(d, option.id)).length}</span>
+                {option.label} <span className="opacity-70">{scoped.filter((d) => matches(d, option.id)).length}</span>
               </button>
             ))}
           </nav>
@@ -104,7 +100,7 @@ export default function AssignmentsPage() {
           ) : (
             <>
               {/* Mobile: cards */}
-              <ul className="grid gap-3 md:hidden">
+              <ul className="grid gap-3 [overflow-wrap:anywhere] lg:hidden">
                 {visible.map((defect) => (
                   <li key={defect.defect_id}>
                     <Link href={`/assignments/${defect.defect_id}`}
@@ -127,8 +123,8 @@ export default function AssignmentsPage() {
               </ul>
 
               {/* Desktop: table */}
-              <div className="hidden overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm md:block">
-                <table className="min-w-full divide-y divide-slate-200 text-sm">
+              <div className="hidden overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm lg:block">
+                <table className="min-w-full [overflow-wrap:anywhere] divide-y divide-slate-200 text-sm">
                   <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
                     <tr>
                       <th scope="col" className="px-4 py-3">Reference</th>

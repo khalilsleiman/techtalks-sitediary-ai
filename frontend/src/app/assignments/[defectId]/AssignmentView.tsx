@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, type ReactNode } from "react";
 
+import { useAssignmentData } from "../use-assignment-data";
+import { HistoryTimeline } from "../../../components/defect-history";
 import InspectionPhotos from "../../../components/inspection-photos";
 import WorkspaceLayout from "../../../components/workspace-layout";
 import { ApiError } from "../../../lib/api";
@@ -12,7 +14,6 @@ import {
   getAssignedDefect,
   isOverdue,
   statusLabel,
-  type AssignedDefectDetail,
 } from "../../../lib/assigned-defects";
 
 function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
@@ -24,26 +25,10 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
   );
 }
 
-  export default function AssignmentView({ defectId }: { defectId: string }) {
-  const [defect, setDefect] = useState<AssignedDefectDetail | null>(null);
-  const [error, setError] = useState("");
-  const [missing, setMissing] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    getAssignedDefect(defectId, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setDefect(data); })
-      .catch((reason: unknown) => {
-        if (controller.signal.aborted) return;
-        if (reason instanceof ApiError && (reason.status === 404 || reason.status === 422)) {
-          setMissing(true);
-        } else {
-          setError(reason instanceof Error ? reason.message : "Unable to load this defect.");
-        }
-      });
-    return () => controller.abort();
-  }, [defectId, attempt]);
+export default function AssignmentView({ defectId }: { defectId: string }) {
+  const load = useCallback((signal: AbortSignal) => getAssignedDefect(defectId, signal), [defectId]);
+  const { data: defect, error, retry } = useAssignmentData(load);
+  const missing = error instanceof ApiError && [403, 404, 422].includes(error.status);
 
   return (
     <WorkspaceLayout title={defect?.reference_code ?? "Assigned defect"} description="Defect assigned to you for repair">
@@ -58,13 +43,13 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
         </div>
       ) : error ? (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-          {error}{" "}
-          <button type="button" className="underline" onClick={() => { setError(""); setAttempt((n) => n + 1); }}>Retry</button>
+          {error.message}{" "}
+          <button type="button" className="underline" onClick={retry}>Retry</button>
         </p>
-      ) : defect === null ? (
+      ) : !defect ? (
         <p role="status" className="text-sm text-slate-600">Loading defect…</p>
       ) : (
-        <article className="grid gap-6">
+        <article className="grid gap-6 [overflow-wrap:anywhere]">
           {defect.needs_action && (
             <section className="rounded-xl border border-amber-300 bg-amber-50 p-4">
               <h2 className="font-bold text-amber-900">{defect.action_label}</h2>
@@ -79,6 +64,7 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
           <dl className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-2">
             <Field label="Description" wide>{defect.description}</Field>
             <Field label="Status">{statusLabel(defect.status)}</Field>
+            {!defect.needs_action && <Field label="Progress">{defect.action_label}</Field>}
             <Field label="Category">{defect.category ?? "—"}</Field>
             <Field label="Project">{defect.project.name}</Field>
             <Field label="Site area">{defect.area.label}</Field>
@@ -99,18 +85,7 @@ function Field({ label, wide, children }: { label: string; wide?: boolean; child
 
           <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="mb-3 font-bold">History</h2>
-            <ol className="grid gap-2 border-l-2 border-slate-200 pl-4">
-              {defect.history.map((entry) => (
-                <li key={entry.sequence_no} className="text-sm">
-                  <span className="font-semibold">
-                    {entry.previous_status
-                      ? `${statusLabel(entry.previous_status)} → ${statusLabel(entry.new_status)}`
-                      : statusLabel(entry.new_status)}
-                  </span>
-                  <span className="text-slate-500"> · {entry.actor_name} · {new Date(entry.changed_at).toLocaleString()}</span>
-                </li>
-              ))}
-            </ol>
+            <HistoryTimeline events={defect.history} />
           </section>
         </article>
       )}

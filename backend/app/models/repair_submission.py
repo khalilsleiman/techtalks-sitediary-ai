@@ -25,6 +25,10 @@ class RepairSubmission(Base):
 
     __tablename__ = "repair_submissions"
     __table_args__ = (
+        CheckConstraint(
+            "(decision IS DISTINCT FROM 'Rejected' AND rejection_reason IS NULL) OR (decision IS NOT DISTINCT FROM 'Rejected' AND rejection_reason IS NOT NULL AND rejection_reason ~ '[^[:space:]]')",
+            name="ck_repair_reason",
+        ),
         # The attempt belongs to an assignment of the same defect.
         ForeignKeyConstraint(
             ["defect_id", "assignment_id"],
@@ -59,6 +63,7 @@ class RepairSubmission(Base):
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+    rejection_reason: Mapped[str | None] = mapped_column(Text)
     decision: Mapped[str | None] = mapped_column(Text)
     reviewed_by: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT")

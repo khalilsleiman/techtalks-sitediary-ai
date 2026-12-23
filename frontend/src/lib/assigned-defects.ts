@@ -1,3 +1,4 @@
+import type { HistoryEvent } from "../components/defect-history";
 import { apiRequest } from "./api";
 
 export type AssignedDefect = {
@@ -15,15 +16,7 @@ export type AssignedDefect = {
   area: { id: string; label: string };
 };
 
-export type HistoryEntry = {
-  sequence_no: number;
-  previous_status: string | null;
-  new_status: string;
-  actor_name: string;
-  changed_at: string;
-};
-
-export type AssignedDefectDetail = AssignedDefect & { history: HistoryEntry[] };
+export type AssignedDefectDetail = AssignedDefect & { history: HistoryEvent[] };
 
 export async function getAssignedDefects(signal?: AbortSignal): Promise<AssignedDefect[]> {
   const { data } = await apiRequest<AssignedDefect[]>("/me/assigned-defects", { signal });
