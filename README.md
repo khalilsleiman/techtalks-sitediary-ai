@@ -4,9 +4,9 @@
 
 SiteDiary AI helps engineers document construction defects, keep inspection photographs private and correct drafts as site conditions change.
 
-**Available in this integration** — Sign in, restore a session, create projects and site areas, manage project members, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The database records creation, approval and first assignment events.
+**Available in this integration** — Sign in, restore a session, create projects and site areas, manage project members, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The database records creation, approval and first assignment events. Contractors can open [My assignments](docs/SDA-15.md) to review their work across projects.
 
-**Planned or on feature branches** — Contractor dashboards, repair submission and verification. Engineers can download an individual PDF from defect details. The inspection workflow runs without an AI key.
+**Planned or on feature branches** — Repair submission and verification. Engineers can download an individual PDF from defect details. The inspection workflow runs without an AI key.
 
 ## 1. Project Team
 
@@ -469,6 +469,7 @@ The planned deployment uses Vercel for the frontend, Render for the API and Post
 - [SDA-12 — Engineer approval](docs/SDA-12.md) covers evidence review, approval requests, audit history and conflict recovery.
 - [SDA-13 — Optional AI observations](docs/SDA-13.md) covers suggestion review, privacy and manual fallback.
 - [SDA-14 — Contractor assignment](docs/SDA-14.md) covers permissions, handovers, UTC dates and assignment history.
+- [SDA-15 Contractor dashboard](docs/SDA-15.md) covers assignment filters, inspection evidence, access changes and history.
 - [SDA-18 Defect history](docs/SDA-18.md) covers visibility, sequencing and repair integration.
 - [SDA-19 Individual reports](docs/SDA-19.md) includes a [synthetic sample PDF](docs/samples/SDA-19-sample-report.pdf).
 - [SDA-20 Lifecycle tests](docs/SDA-20.md) distinguishes live routes from seeded repair data.
