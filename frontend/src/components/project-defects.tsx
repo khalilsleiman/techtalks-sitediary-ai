@@ -33,9 +33,10 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : "Unable to reach the defect register.";
 }
 
-export default function ProjectDefects({ project, areas, onAreasLoaded }: {
+export default function ProjectDefects({ project, areas, onAreasLoaded, membersRevision }: {
   project: ProjectListItem;
   areas: SiteArea[];
+  membersRevision: number;
   onAreasLoaded: (areas: SiteArea[]) => void;
 }) {
   const { csrfToken } = useAuth();
@@ -60,7 +61,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded }: {
   const needsContractors = writable && !loadingError && !!defects?.some(
     (item) => expanded.has(item.id) && canAssign(item.status),
   );
-  const options = useContractors(project.id, csrfToken, needsContractors);
+  const options = useContractors(project.id, csrfToken, needsContractors, membersRevision);
   const activeAreas = areas.filter((area) => area.active);
 
   useEffect(() => {

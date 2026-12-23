@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Header, Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.dependencies import get_current_user, require_csrf
+from app.core.dependencies import get_current_user, get_current_user_for_write
 from app.models.user import User
 from app.schemas.assignment import (
     AssignmentRequest,
@@ -29,12 +29,12 @@ Database = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
-@router.post("/defects/{defect_id}/assignment", dependencies=[Depends(require_csrf)])
+@router.post("/defects/{defect_id}/assignment")
 def assign(
     defect_id: UUID,
     data: AssignmentRequest,
     db: Database,
-    user: CurrentUser,
+    user: Annotated[User, Depends(get_current_user_for_write)],
     key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ) -> AssignmentResponse:
     return assign_defect(db, defect_id, user.id, key, data)

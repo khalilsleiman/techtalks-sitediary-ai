@@ -48,6 +48,8 @@ class ProjectMember(Base):
         nullable=False,
     )
 
+    version: Mapped[int] = mapped_column(server_default="1", nullable=False)
+
     active: Mapped[bool] = mapped_column(
         Boolean,
         server_default=true(),
