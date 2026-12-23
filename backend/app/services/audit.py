@@ -3,8 +3,14 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.defect import Defect
 from app.models.defect_status_history import DefectStatusHistory
-from app.services.workflow import DefectStatus, ProjectRole, check_transition
+from app.services.workflow import (
+    DefectStatus,
+    InvalidTransitionError,
+    ProjectRole,
+    check_transition,
+)
 
 
 def record_creation(
@@ -37,6 +43,21 @@ def record_transition(
 ) -> DefectStatusHistory:
     current = DefectStatus(defect.status)
     check_transition(current, new_status, actor_role)
+
+    # Serialize sequence allocation even for callers outside approval/assignment.
+    # Read only workflow fields so pending description edits remain intact.
+    status, version = session.execute(
+        select(Defect.status, Defect.version)
+        .where(Defect.id == defect.id)
+        .with_for_update()
+    ).one()
+    if (status, version) != (defect.status, defect.version):
+        raise InvalidTransitionError("The defect has changed. Reload before retrying.")
+    if (
+        new_status
+        in {DefectStatus.REPAIR_SUBMITTED, DefectStatus.REJECTED, DefectStatus.CLOSED}
+    ) != (submission_id is not None):
+        raise InvalidTransitionError("Repair transitions require an attempt reference.")
 
     last_sequence = session.scalar(
         select(func.max(DefectStatusHistory.sequence_no)).where(
