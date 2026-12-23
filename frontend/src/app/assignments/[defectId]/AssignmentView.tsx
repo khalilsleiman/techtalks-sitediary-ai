@@ -7,6 +7,7 @@ import { useCallback, type ReactNode } from "react";
 import { useAssignmentData } from "../use-assignment-data";
 import { HistoryTimeline } from "../../../components/defect-history";
 import InspectionPhotos from "../../../components/inspection-photos";
+import RepairSubmission from "../../../components/repair-submission";
 import WorkspaceLayout from "../../../components/workspace-layout";
 import { ApiError } from "../../../lib/api";
 import {
@@ -61,6 +62,9 @@ export default function AssignmentView({ defectId }: { defectId: string }) {
             </section>
           )}
 
+                    {defect.needs_action && (
+            <RepairSubmission projectId={defect.project.id} defectId={defect.defect_id} onSubmitted={retry} />
+          )}
           <dl className="grid gap-4 rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-2">
             <Field label="Description" wide>{defect.description}</Field>
             <Field label="Status">{statusLabel(defect.status)}</Field>
