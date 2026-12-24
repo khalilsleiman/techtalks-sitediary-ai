@@ -24,10 +24,11 @@ class RepairAttempt(BaseModel):
     attempt_no: int
     submitted_at: datetime
     notes: str | None
-        rejection_reason: str | None
+    rejection_reason: str | None
     decision: str | None
     reviewed_at: datetime | None
-    photo_ids: list[UUID]    
+    photo_ids: list[UUID]
+
 
 class RepairReviewRequest(BaseModel):
     decision: Literal["Rejected", "Verified"]
