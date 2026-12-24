@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import DefectApproval from "./defect-approval";
 import DefectAssignment, { canAssign, CurrentAssignment, useContractors } from "./defect-assignment";
 import InspectionPhotos from "./inspection-photos";
+import RepairAttempts from "./repair-attempts";
 import { useAuth } from "../contexts/auth-context";
 import { ApiError, apiRequest } from "../lib/api";
 import { getSiteAreas, type ProjectListItem, type SiteArea } from "../lib/projects";
@@ -230,7 +231,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded, membersR
       {notice && <p role="status" className="mt-2 text-sm text-slate-700">{notice}</p>}
       {loadingError ? (
         <div role="alert">{loadingError} <button className="underline" onClick={() => setRevision((value) => value + 1)}>Retry</button></div>
-      ) : defects === null ? <p role="status">Loading defects…</p> : (
+      ) : defects === null ? <p role="status">Loading defectsâ€¦</p> : (
         <>
           {writable && activeAreas.length === 0 && <p>Add an active site area to register a defect.</p>}
           {defects.length === 0 && <p className="mt-3 text-sm text-slate-600">{project.role === "contractor" ? "No defects assigned to you." : "No defects registered."}</p>}
@@ -247,11 +248,11 @@ export default function ProjectDefects({ project, areas, onAreasLoaded, membersR
                       return next;
                     });
                   }}>
-                    <summary className="cursor-pointer font-semibold">{defect.reference_code} · {defect.status}</summary>
+                    <summary className="cursor-pointer font-semibold">{defect.reference_code} Â· {defect.status}</summary>
                     <p className="mt-2 whitespace-pre-wrap break-words">{defect.description}</p>
-                    {defect.category && <p className="break-words text-sm">Category · {defect.category}</p>}
+                    {defect.category && <p className="break-words text-sm">Category Â· {defect.category}</p>}
                     <p className="my-2 text-sm text-slate-600">
-                      {area ? locationName(area) : defect.area_id} · {new Date(defect.created_at).toLocaleDateString()}
+                      {area ? locationName(area) : defect.area_id} Â· {new Date(defect.created_at).toLocaleDateString()}
                     </p>
                     {expanded.has(defect.id) && <InspectionPhotos key={`photos-${defect.id}-${defect.version}`}
                       path={`${path}/${defect.id}/photos`} reference={defect.reference_code}
@@ -323,6 +324,9 @@ export default function ProjectDefects({ project, areas, onAreasLoaded, membersR
                           setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
                         }} />
                     )}
+                    {expanded.has(defect.id) && ["Repair submitted", "Rejected", "Closed"].includes(defect.status) && (
+                      <RepairAttempts key={defect.version} defectId={defect.id} reference={defect.reference_code} />
+                    )}
                   </details>
                 </li>
               );
@@ -384,7 +388,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded, membersR
           <div className="flex gap-4">
             {stale && <button type="button" className="underline" disabled={saving} onClick={reloadDraft}>Reload latest draft</button>}
             <button disabled={saving || stale || !csrfToken} className="rounded-lg bg-slate-900 px-4 py-2 text-white disabled:opacity-50">
-              {saving ? "Saving…" : "Save Draft"}
+              {saving ? "Savingâ€¦" : "Save Draft"}
             </button>
             <button type="button" disabled={saving} onClick={() => {
               if (stale) { setDefects(null); setRevision((value) => value + 1); }
