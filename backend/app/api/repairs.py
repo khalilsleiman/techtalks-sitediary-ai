@@ -28,9 +28,9 @@ from app.schemas.repair import (
     RepairReviewResponse,
     RepairSubmissionResponse,
 )
-from app.services.repair_review import review_repair
 from app.services.defect_visibility import visible_defect
 from app.services.photo_storage import get_photo_storage
+from app.services.repair_review import review_repair
 from app.services.repair_submission import MAX_NOTES, submit_repair
 
 
@@ -130,7 +130,7 @@ def list_attempts(defect_id: UUID, db: Database, user: CurrentUser):
             attempt_no=a.attempt_no,
             submitted_at=a.submitted_at,
             notes=a.notes,
-                        rejection_reason=a.rejection_reason,
+            rejection_reason=a.rejection_reason,
             decision=a.decision,
             reviewed_at=a.reviewed_at,
             photo_ids=by_attempt.get(a.id, []),

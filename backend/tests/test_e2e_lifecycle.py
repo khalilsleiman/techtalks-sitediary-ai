@@ -1,4 +1,4 @@
-"""Real API through assignment. Only object storage and account setup are fixtures."""
+"""Real API through closure. Only object storage and account setup are fixtures."""
 
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
@@ -17,6 +17,7 @@ from app.models.repair_submission import RepairSubmission
 from app.models.user import User
 from app.services.audit import record_transition
 from app.services.workflow import DefectStatus, ProjectRole
+from tests.test_contractor_dashboard import add_member
 
 EXPECTED_STATUSES = [
     "Draft",
@@ -252,10 +253,83 @@ def test_fixture_repair_history(
         ]
 
 
-@pytest.mark.skip(reason="SDA-17 rejection and verification routes are absent")
-def test_manual_reference_lifecycle(client, assigned):
-    _, path, _, _ = assigned
-    # Insert two real submissions, contractor denial and engineer reviews here.
+def test_manual_reference_lifecycle(client, assigned, test_user, db_session):
+    project, path, (crew, _), engineer = assigned
+    reviewer = add_member(
+        db_session,
+        UUID(project.split("/")[-1]),
+        "reviewer@example.com",
+        "engineer",
+        engineer.password_hash,
+    )
+    repairs = path + "/repair-submissions"
+
+    def repair(version, color):
+        token = login(client, crew.email, test_user["password"])
+        image = BytesIO()
+        Image.new("RGB", (12, 12), color).save(image, format="PNG")
+        response = client.post(
+            repairs,
+            headers=headers(token),
+            data={"expected_version": str(version), "notes": color},
+            files={"photos": ("repair.png", image.getvalue(), "image/png")},
+        )
+        assert response.status_code == 201, response.text
+        data = response.json()["data"]
+        url = f"{repairs}/{data['submission_id']}/review"
+        assert (
+            client.put(
+                url,
+                headers=headers(token),
+                json={"decision": "Verified", "expected_version": version + 1},
+            ).status_code
+            == 403
+        )
+        return url
+
+    first = repair(3, "orange")
+    token = login(client, reviewer.email, test_user["password"])
+    result = client.put(
+        first,
+        headers=headers(token),
+        json={
+            "decision": "Rejected",
+            "expected_version": 4,
+            "rejection_reason": "Seal the remaining gap",
+        },
+    )
+    assert result.status_code == 200, result.text
+    original = client.get(repairs).json()[0]
+    photo = f"{repairs}/{original['submission_id']}/photos/{original['photo_ids'][0]}"
+    evidence = client.get(photo)
+    assert evidence.status_code == 200
+    second = repair(5, "green")
+    assert (
+        client.get(path + "/history").json()[4]["rejection_reason"]
+        == "Seal the remaining gap"
+    )
+    token = login(client, reviewer.email, test_user["password"])
+    assert (
+        client.put(
+            first,
+            headers=headers(token),
+            json={"decision": "Verified", "expected_version": 6},
+        ).status_code
+        == 409
+    )
+    result = client.put(
+        second,
+        headers=headers(token),
+        json={"decision": "Verified", "expected_version": 6},
+    )
+    assert result.status_code == 200, result.text
+    attempts = client.get(repairs).json()
+    assert attempts[0] == original
+    assert client.get(photo).content == evidence.content
+    assert [(a["notes"], a["decision"]) for a in attempts] == [
+        ("orange", "Rejected"),
+        ("green", "Verified"),
+    ]
     verify_closed(client, path)
 
 

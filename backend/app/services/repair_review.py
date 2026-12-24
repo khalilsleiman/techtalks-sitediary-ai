@@ -29,6 +29,8 @@ from app.services.workflow import DefectStatus, ProjectRole
 
 def clean_reason(data: RepairReviewRequest) -> str | None:
     reason = (data.rejection_reason or "").strip() or None
+    if reason and "\x00" in reason:
+        raise HTTPException(422, "Remove null characters from the rejection reason.")
     if data.decision == "Rejected" and reason is None:
         raise HTTPException(422, "Enter a reason for rejecting this repair.")
     if data.decision == "Verified" and reason is not None:
@@ -86,12 +88,17 @@ def review_repair(
                 RepairSubmission.defect_id == defect.id,
             )
             .with_for_update()
+            .execution_options(populate_existing=True)
         )
         if submission is None:
             raise HTTPException(404, "Repair submission not found")
-        if submission.decision is not None or defect.status != DefectStatus.REPAIR_SUBMITTED:
+        if (
+            submission.decision is not None
+            or defect.status != DefectStatus.REPAIR_SUBMITTED
+        ):
             raise HTTPException(
-                409, "This repair has already changed. Refresh to see the latest decision."
+                409,
+                "This repair has already changed. Refresh to see the latest decision.",
             )
         if defect.version != data.expected_version:
             raise HTTPException(409, "The defect changed. Reload it before reviewing.")
@@ -112,7 +119,9 @@ def review_repair(
         db.flush()
 
         new_status = (
-            DefectStatus.REJECTED if data.decision == "Rejected" else DefectStatus.CLOSED
+            DefectStatus.REJECTED
+            if data.decision == "Rejected"
+            else DefectStatus.CLOSED
         )
         # Checks the rule, bumps the version and writes the linked history event.
         record_transition(
