@@ -252,9 +252,7 @@ def test_fixture_repair_history(
         ]
 
 
-@pytest.mark.skip(
-    reason="SDA-16 upload and SDA-17 rejection and verification routes are absent"
-)
+@pytest.mark.skip(reason="SDA-17 rejection and verification routes are absent")
 def test_manual_reference_lifecycle(client, assigned):
     _, path, _, _ = assigned
     # Insert two real submissions, contractor denial and engineer reviews here.

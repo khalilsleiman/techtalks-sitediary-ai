@@ -16,7 +16,11 @@ export type AssignedDefect = {
   area: { id: string; label: string };
 };
 
-export type AssignedDefectDetail = AssignedDefect & { history: HistoryEvent[] };
+export type AssignedDefectDetail = AssignedDefect & {
+  assignment_id: string;
+  contractor_id: string;
+  history: HistoryEvent[];
+};
 
 export async function getAssignedDefects(signal?: AbortSignal): Promise<AssignedDefect[]> {
   const { data } = await apiRequest<AssignedDefect[]>("/me/assigned-defects", { signal });
@@ -27,6 +31,9 @@ export async function getAssignedDefect(defectId: string, signal?: AbortSignal):
   const { data } = await apiRequest<AssignedDefectDetail>(
     `/me/assigned-defects/${encodeURIComponent(defectId)}`, { signal },
   );
+  if (!Number.isInteger(data.version) || data.version < 1) {
+    throw new Error("Unable to load the current defect version.");
+  }
   return data;
 }
 

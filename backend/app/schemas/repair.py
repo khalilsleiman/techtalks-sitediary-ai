@@ -25,4 +25,4 @@ class RepairAttempt(BaseModel):
     notes: str | None
     decision: str | None
     reviewed_at: datetime | None
-    photo_ids: list[UUID]    
+    photo_ids: list[UUID]

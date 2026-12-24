@@ -50,7 +50,7 @@ export default function RepairAttempts({ defectId, reference }: { defectId: stri
                 Attempt {attempt.attempt_no} · {new Date(attempt.submitted_at).toLocaleString()}
                 {" · "}{attempt.decision ?? "Waiting for review"}
               </p>
-              {attempt.notes && <p className="mt-1 whitespace-pre-wrap text-sm">{attempt.notes}</p>}
+              {attempt.notes && <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-sm">{attempt.notes}</p>}
               <ul className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                 {attempt.photo_ids.map((photoId, index) => (
                   <li key={photoId}>

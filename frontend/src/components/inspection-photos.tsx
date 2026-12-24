@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import DefectSuggestions, { type SuggestionControls } from "./defect-suggestions";
 import Image from "next/image";
@@ -59,7 +59,7 @@ export default function InspectionPhotos({ path, reference, suggestions }: { pat
         {error} <button type="button" className="underline" onClick={() => {
           setError(""); setAttempt((previous) => previous + 1);
         }}>Retry</button>
-      </p> : photos === null ? <p role="status">Loading photographsâ€¦</p>
+      </p> : photos === null ? <p role="status">Loading photographs…</p>
         : photos.length === 0 ? <p className="text-sm text-slate-600">No inspection photographs yet.</p>
         : <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {photos.map((photo, index) => (

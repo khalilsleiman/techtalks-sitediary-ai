@@ -34,9 +34,13 @@ MAX_NOTES = 4000
 def clean_notes(notes: str | None) -> str | None:
     if notes is None:
         return None
+    if "\x00" in notes:
+        raise HTTPException(422, "Remove null characters from the repair notes.")
     notes = notes.strip()
     if len(notes) > MAX_NOTES:
-        raise HTTPException(422, f"Repair notes must be at most {MAX_NOTES} characters.")
+        raise HTTPException(
+            422, f"Repair notes must be at most {MAX_NOTES} characters."
+        )
     return notes or None
 
 
@@ -65,6 +69,13 @@ def submit_repair(
             raise HTTPException(403, "Only the assigned contractor can submit a repair")
         require_active_project(db, project_id, for_update=True)
 
+        # Recheck the locked assignment even when returning an earlier receipt.
+        defect = project_defect(db, project_id, defect_id, lock=True)
+        assignment = current_assignment(db, defect.id, lock=True)
+        if assignment is None or assignment.contractor_id != actor_id:
+            # A former contractor must not learn the defect still exists.
+            raise HTTPException(404, "Defect not found")
+
         notes = clean_notes(notes)
         fingerprint = generate_payload_hash(
             "submit_repair",
@@ -83,11 +94,6 @@ def submit_repair(
         if not photos:
             raise HTTPException(422, "Add an after-repair photo before submitting.")
 
-        defect = project_defect(db, project_id, defect_id, lock=True)
-        assignment = current_assignment(db, defect.id, lock=True)
-        if assignment is None or assignment.contractor_id != actor_id:
-            # A former contractor must not learn the defect still exists.
-            raise HTTPException(404, "Defect not found")
         if DefectStatus(defect.status) not in SUBMITTABLE:
             raise HTTPException(
                 409, f"A defect in status '{defect.status}' cannot receive a repair."
@@ -166,7 +172,8 @@ def submit_repair(
                 cleanup.pop_all()
                 if isinstance(exc, DBAPIError):
                     raise HTTPException(
-                        503, "Submission could not be confirmed. Retry with the same photos."
+                        503,
+                        "Submission could not be confirmed. Retry with the same photos.",
                     ) from None
                 raise
             cleanup.pop_all()
