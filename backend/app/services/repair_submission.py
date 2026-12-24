@@ -13,7 +13,11 @@ from app.core.permissions import require_active_project, require_project_member
 from app.models.defect import Defect
 from app.models.photo import Photo
 from app.models.repair_submission import RepairSubmission
-from app.schemas.repair import RepairSubmissionResponse, RepairSubmissionResult
+from app.schemas.repair import (
+    MAX_NOTES,
+    RepairSubmissionResponse,
+    RepairSubmissionResult,
+)
 from app.services.audit import record_transition
 from app.services.defect_assignment import current_assignment
 from app.services.defect_service import project_defect
@@ -28,7 +32,6 @@ from app.services.photo_storage import get_photo_storage
 from app.services.workflow import DefectStatus, ProjectRole
 
 SUBMITTABLE = {DefectStatus.ASSIGNED, DefectStatus.REJECTED}
-MAX_NOTES = 4000
 
 
 def clean_notes(notes: str | None) -> str | None:

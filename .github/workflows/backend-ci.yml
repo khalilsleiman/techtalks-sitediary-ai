@@ -6,6 +6,9 @@ on:
   push:
     branches: [main, dev]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -34,19 +37,55 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       - name: Install backend dependencies
         run: python -m pip install -r backend/requirements-dev.txt
 
+      - name: Lint backend
+        working-directory: backend
+        run: python -m ruff check .
+
+      - name: Check formatting of changed Python files
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          git diff --name-only --diff-filter=ACMR -z "$BASE_SHA...$HEAD_SHA" -- 'backend/*.py' |
+            xargs -0 -r python -m ruff format --check --
+
+      - name: Require one migration head
+        working-directory: backend
+        run: |
+          python - <<'PY'
+          from alembic.config import Config
+          from alembic.script import ScriptDirectory
+
+          heads = ScriptDirectory.from_config(Config("alembic.ini")).get_heads()
+          if len(heads) != 1:
+              raise SystemExit(f"Expected one Alembic head, found {heads}")
+          print(heads[0])
+          PY
+
       - name: Apply database migrations
         working-directory: backend
         run: python -m alembic -x env=test upgrade head
+
+      - name: Check migrated schema against ORM metadata
+        working-directory: backend
+        run: |
+          python -m alembic -x env=test current
+          python -m alembic -x env=test check
 
       - name: Test
         working-directory: backend

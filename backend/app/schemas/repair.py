@@ -4,6 +4,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+MAX_NOTES = 4000
+
+
+class RepairForm(BaseModel):
+    expected_version: int = Field(gt=0)
+    notes: str | None = Field(default=None, max_length=MAX_NOTES)
+
 
 class RepairSubmissionResult(BaseModel):
     submission_id: UUID

@@ -37,6 +37,7 @@ class RepairAttempt:
     reviewed_at: datetime | None
     photos: list[ReportPhoto] = field(default_factory=list)
     rejection_reason: str | None = None
+    notes: str | None = None
 
 
 @dataclass(frozen=True)
@@ -188,6 +189,8 @@ def build_defect_pdf(report: DefectReport, load_photo: PhotoLoader) -> bytes:
                 ]
             )
         )
+        if attempt.notes:
+            story.append(_text("Repair notes: " + attempt.notes))
         if attempt.decision == "Rejected":
             story.append(
                 _text(

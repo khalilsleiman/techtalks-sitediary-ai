@@ -4,7 +4,7 @@
 
 SiteDiary AI helps engineers document construction defects, keep inspection photographs private and correct drafts as site conditions change.
 
-**Available in this integration** — Sign in, restore a session, create projects and site areas, manage project members, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The database records creation, approval and first assignment events. Contractors can open [My assignments](docs/SDA-15.md) to review their work across projects and [submit repair evidence](docs/SDA-16.md) for assigned and rejected defects.
+**Available in this integration** — Sign in, restore a session, create projects and site areas, manage project members, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The audit timeline follows each defect from creation through repair review and closure. Contractors can open [My assignments](docs/SDA-15.md) to review their work across projects and [submit repair evidence](docs/SDA-16.md) for assigned and rejected defects.
 
 Engineers can [verify or reject submitted repairs](docs/SDA-17.md). Engineers can download an individual PDF from defect details. The inspection workflow runs without an AI key.
 
@@ -48,7 +48,7 @@ See [Feature ownership](docs/FEATURE_OWNERSHIP.md) for the sprint planning table
 | Frontend checks | ESLint, TypeScript, Next.js build |
 | Browser regression | Playwright Core with Edge or Chrome |
 
-The backend uses the OpenAI SDK for optional observations. ReportLab is reserved for planned reports.
+The backend uses the OpenAI SDK for optional observations. ReportLab generates individual defect PDFs.
 
 ## 3. Repository Structure
 
@@ -58,7 +58,7 @@ backend/
   migrations/         Alembic environment and revision history
   tests/              PostgreSQL fixtures, API and service regressions
   alembic.ini         Migration configuration
-  create_test_user.py Local development engineer setup
+  create_test_user.py Local engineer and contractor accounts
   requirements.txt    Runtime dependencies
   requirements-dev.txt Runtime and development dependencies
 frontend/
@@ -66,9 +66,9 @@ frontend/
   public/             Static assets
   package.json        Commands and dependencies
   package-lock.json   Locked npm dependency tree
-docs/                 Ownership, SDA-9 through SDA-14 guides and screenshots
-tests/browser/        Stale draft reload regression
-.github/workflows/    Backend CI
+docs/                 Ownership, SDA-9 through SDA-21 guides and screenshots
+tests/browser/        Browser regression suites
+.github/workflows/    Backend and frontend CI
 setup.ps1             Windows dependency installer
 ```
 
@@ -115,7 +115,7 @@ if (!(Test-Path frontend/.env.local)) { Copy-Item frontend/.env.example frontend
 
 ### Backend Configuration
 
-Edit `backend/.env`. Replace the placeholders with your own local credentials and a long random secret. URL-encode special characters in the connection strings. Use a different secret for each environment.
+Edit `backend/.env`. Replace the placeholders with your own local credentials and a long random secret. The API and Alembic reject blank and sample session secrets. URL-encode special characters in the connection strings. Use a different secret for each environment.
 
 ```dotenv
 DATABASE_URL=postgresql+psycopg://sitediary:DEV_PASSWORD@localhost:5432/sitediary
@@ -216,11 +216,12 @@ The single head is `9b1e2c3d4f50` (repair notes), following `f13c28d93e92` (repa
 
 ### Terminal 1 — Start the Backend
 
-Create a synthetic engineer on first use. The helper requires the local `sitediary` database and prompts for a password of at least 12 characters. It leaves an existing account unchanged.
+For the full local workflow, create both synthetic accounts on first use. Verify that `DATABASE_URL` points to a local development instance. The helper checks the database name `sitediary` and prompts for a password of at least 12 characters. It leaves existing accounts unchanged. Never run this helper on hosted data.
 
 ```powershell
 Set-Location backend
 .\.venv\Scripts\python.exe create_test_user.py
+.\.venv\Scripts\python.exe create_test_user.py --contractor
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
@@ -234,6 +235,8 @@ npm run dev
 ```
 
 Open [Sign in](http://localhost:3000/login) as `engineer@example.com` with the password you chose. Create a project, add a site area and register a draft using synthetic images. Refresh and verify the saved description and previews.
+
+In **View members**, add `contractor@example.com` as a contractor. The helper grants no project access. Approve and assign the defect. In another browser profile, sign in as the contractor and use **My assignments** to submit repair photos. Refresh the engineer's project, reject with a reason, resubmit as the contractor and verify the new attempt as the engineer. Check the history and PDF. Leave the AI key empty to exercise manual operation. A normal local server needs private R2 storage for photographs. The in-memory test fixture is confined to verification.
 
 ## 9. Testing and Quality Assurance
 
@@ -275,7 +278,7 @@ For a full check with the local backend and isolated storage, sign in, refresh, 
 
 ### Continuous integration
 
-[Backend CI](.github/workflows/backend-ci.yml) runs on pull requests and pushes to `dev` and `main`. It provisions PostgreSQL 17, installs Python 3.12 dependencies, migrates the test database and runs pytest. Run frontend, Ruff and browser checks separately.
+Both workflows run on pull requests including those targeting `dev`, and on pushes to `dev` or `main`. [Backend CI](.github/workflows/backend-ci.yml) runs Ruff lint, checks formatting of changed Python files on PRs, requires one Alembic head, upgrades isolated PostgreSQL 17, checks schema consistency and runs pytest on Python 3.12. [Frontend CI](.github/workflows/frontend-ci.yml) uses Node 24, a clean npm install, ESLint, TypeScript, a production build and existing browser regressions in Chrome with intercepted API requests. Neither workflow deploys.
 
 ## 10. Git and GitHub Collaboration
 
@@ -403,6 +406,7 @@ Report blockers and dependencies as early as possible.
 | Project and site area creation, defect registration and draft edits | Use `Depends(get_current_user_for_write)`. Send the cookie, `X-CSRF-Token` and a UUID `X-Request-ID`. Use a new ID per operation and reuse it only for an identical retry. |
 | Membership changes | Project engineers use `get_current_user_for_write` and a UUID `X-Request-ID`. Include `expected_version` for changes to an active membership. |
 | Engineer approval | Use `get_current_user_for_write` with a UUID `Idempotency-Key`. |
+| Assignment, repair submission and review | Use `get_current_user_for_write`, a UUID `Idempotency-Key` and the current defect version. |
 | AI generation and review | Both use `get_current_user_for_write`. Generation also requires a UUID `X-Request-ID`. |
 | `POST /auth/logout` | Uses `require_csrf` and revokes the active session, clears the cookie and returns 204. |
 
@@ -457,9 +461,11 @@ Never upload confidential construction information or personal data to external 
 
 ## 15. Deployment
 
-The planned deployment uses Vercel for the frontend, Render for the API and PostgreSQL, and private Cloudflare R2 storage. Verify HTTPS, secure cookies, browser site and origin settings, secret management, migrations, login throttling, project authorization, private uploads, logging and end-to-end access before release.
+Phase 1 verified the integrated application locally. See the [SDA-21 readiness report and deployment sequence](docs/SDA-21.md) for results, missing settings, CI coverage, limitations and staging checks. Hosted deployment and live R2 verification remain open.
 
-**SDA-21** covers trusted reverse proxy configuration. Login currently uses `request.client.host`. Verify the Render forwarding chain and trusted proxy addresses before relying on forwarded client IPs for rate limits. Never accept arbitrary client-supplied forwarding headers.
+1. Use two HTTPS subdomains under the same controlled domain for Vercel and Render. Separate provider domains can prevent the current [SameSite=Lax session cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) from accompanying browser requests. Keep `COOKIE_SECURE=true`, one exact `FRONTEND_ORIGIN`, credentialed CORS and CSRF checks.
+2. Configure Render PostgreSQL and private R2 on the backend only. From `backend`, install runtime requirements, run Alembic once per release and verify the current head. Start Uvicorn on `0.0.0.0` and the assigned port. Verify the trusted proxy chain before relying on client IP limits. Never trust arbitrary forwarding headers.
+3. Build Vercel from `frontend` with the canonical API origin in `NEXT_PUBLIC_API_URL`. Rebuild after changes. Before release, repeat the two-role workflow, verify restricted access and test storage, backups, throttling and PDF downloads. The health endpoint checks process liveness only.
 
 ## 16. Project Documentation
 
@@ -475,6 +481,7 @@ The planned deployment uses Vercel for the frontend, Render for the API and Post
 - [SDA-18 Defect history](docs/SDA-18.md) covers visibility, sequencing and repair integration.
 - [SDA-19 Individual reports](docs/SDA-19.md) includes a [synthetic sample PDF](docs/samples/SDA-19-sample-report.pdf).
 - [SDA-20 Lifecycle tests](docs/SDA-20.md) distinguishes live routes from seeded repair data.
+- [SDA-21 Integration and deployment](docs/SDA-21.md) records local readiness and remaining release steps.
 - [Feature ownership](docs/FEATURE_OWNERSHIP.md) records responsibilities agreed at sprint planning.
 - The Product Requirements Document (PRD) and Technical Design Document (TDD) in Notion define scope, acceptance criteria, architecture, interfaces and security decisions. Record major changes there before integration.
 - Jira tracks sprint work and dependencies. Sprint reports summarize progress, blockers and priorities.

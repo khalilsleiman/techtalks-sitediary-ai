@@ -1,5 +1,6 @@
-"""Create a development engineer account for SiteDiary AI."""
+"""Create a local development account for SiteDiary AI."""
 
+from argparse import ArgumentParser
 from getpass import getpass
 
 from sqlalchemy import select, text
@@ -9,12 +10,17 @@ from app.core.database import SessionLocal
 from app.core.security import hash_password
 from app.models.user import User
 
-TEST_EMAIL = "engineer@example.com"
-TEST_FULL_NAME = "Test Engineer"
-
 
 def main() -> None:
-    """Create a test engineer in the local development database."""
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--contractor",
+        action="store_true",
+        help="Create the contractor account instead of the project creator.",
+    )
+    args = parser.parse_args()
+    role = "contractor" if args.contractor else "engineer"
+    email = f"{role}@example.com"
 
     try:
         with SessionLocal() as db:
@@ -27,38 +33,38 @@ def main() -> None:
                 )
 
             # Check whether the account already exists.
-            existing = db.scalar(select(User).where(User.email == TEST_EMAIL))
+            existing = db.scalar(select(User).where(User.email == email))
 
             if existing is not None:
-                print("Test engineer already exists.")
-                print(f"Email: {TEST_EMAIL}")
+                print(f"Test {role} already exists.")
+                print(f"Email: {email}")
                 return
 
             # Collect the password securely.
-            password = getpass("Enter test engineer password: ")
+            password = getpass(f"Enter test {role} password: ")
 
             if len(password) < 12:
                 raise SystemExit("Password must contain at least 12 characters.")
 
-            confirmation = getpass("Confirm test engineer password: ")
+            confirmation = getpass(f"Confirm test {role} password: ")
 
             if password != confirmation:
                 raise SystemExit("Passwords do not match.")
 
-            # Create the development engineer account.
+            # Only project membership grants the contractor role.
             user = User(
-                email=TEST_EMAIL,
-                full_name=TEST_FULL_NAME,
+                email=email,
+                full_name=f"Test {role.title()}",
                 password_hash=hash_password(password),
                 is_active=True,
-                can_create_projects=True,
+                can_create_projects=not args.contractor,
             )
 
             db.add(user)
             db.commit()
 
-            print("Test engineer created successfully.")
-            print(f"Email: {TEST_EMAIL}")
+            print(f"Test {role} created successfully.")
+            print(f"Email: {email}")
 
     except SQLAlchemyError:
         raise SystemExit(
