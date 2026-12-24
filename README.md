@@ -262,6 +262,7 @@ Stop the dev server before a clean install or production build. Use the local AP
 Set-Location frontend
 npm ci
 npm run lint
+npx next typegen
 npx tsc --noEmit
 npm run build
 npm audit
