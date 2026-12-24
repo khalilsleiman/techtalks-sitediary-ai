@@ -1,6 +1,6 @@
-﻿# SDA-20 | Lifecycle verification
+# SDA-20 | Lifecycle verification
 
-Karim Kanaan designed the reference scenario. Hadi Faraj split it into executable coverage and the pending repair workflow.
+Karim Kanaan designed the reference scenario. Hadi Faraj split it into executable coverage and the repair workflow.
 
 ## Run locally
 
@@ -17,7 +17,7 @@ Backend CI runs the full suite on pull requests. No live AI key or R2 account is
 
 - **API coverage** uses FastAPI, PostgreSQL, fixture accounts and an in-memory storage bucket. It covers login, project creation, membership, site area, multipart inspection evidence, manual approval, assignment, contractor visibility, PDF authorization, reassignment, revocation and read-only history.
 - **Fixture coverage** inserts downstream attempts and evidence using SQLAlchemy and the audit service. Real history and PDF routes verify seven ordered transitions, three images, two distinct attempts, one rejection with its reason and one verification. The screenshots and PDF use this type of data.
-- **Pending** is the real repair portion of `test_manual_reference_lifecycle`. Once SDA-16 and SDA-17 land, submit the first repair with evidence as contractor, assert the contractor cannot verify it, reject as a second engineer, submit new evidence and verify as engineer. Run `verify_closed` against that result and remove the scenario skip. Do not count fixture coverage as full acceptance.
+- **Complete API lifecycle** runs `test_manual_reference_lifecycle` through [submission](SDA-16.md), contractor review denial, independent [engineer rejection](SDA-17.md), resubmission and verification. It checks the original evidence after closure and validates the seven history events and PDF using `verify_closed`.
 
 The expected order is Draft, Approved, Assigned, Repair submitted, Rejected, Repair submitted, Closed. See [SDA-18](SDA-18.md) for the write contract.
 

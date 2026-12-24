@@ -325,7 +325,19 @@ export default function ProjectDefects({ project, areas, onAreasLoaded, membersR
                         }} />
                     )}
                     {expanded.has(defect.id) && ["Repair submitted", "Rejected", "Closed"].includes(defect.status) && (
-                      <RepairAttempts key={`repairs-${defect.id}-${defect.version}`} defectId={defect.id} reference={defect.reference_code} />
+                      <RepairAttempts key={`repairs-${defect.id}-${defect.version}`}
+                        defectId={defect.id} reference={defect.reference_code} version={defect.version}
+                        canReview={writable && defect.status === "Repair submitted"}
+                        onChanged={(result) => {
+                          setDefects((current) => current?.map((item) => item.id === defect.id && result.version > item.version
+                            ? { ...item, status: result.status, version: result.version }
+                            : item) ?? null);
+                          setNotice(`${defect.reference_code} is now ${result.status}.`);
+                        }}
+                        onReload={async () => {
+                          const data = await loadLatestDefect(defect.id);
+                          setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
+                        }} />
                     )}
                   </details>
                 </li>

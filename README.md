@@ -6,7 +6,7 @@ SiteDiary AI helps engineers document construction defects, keep inspection phot
 
 **Available in this integration** — Sign in, restore a session, create projects and site areas, manage project members, register defects with photographs, view the register, edit drafts and reload newer versions after a conflict. Engineers can request optional AI observations, review draft text and approve defects. Engineers can also [assign and reassign contractors](docs/SDA-14.md). The database records creation, approval and first assignment events. Contractors can open [My assignments](docs/SDA-15.md) to review their work across projects and [submit repair evidence](docs/SDA-16.md) for assigned and rejected defects.
 
-**Planned or on feature branches** — Repair verification. Engineers can download an individual PDF from defect details. The inspection workflow runs without an AI key.
+Engineers can [verify or reject submitted repairs](docs/SDA-17.md). Engineers can download an individual PDF from defect details. The inspection workflow runs without an AI key.
 
 ## 1. Project Team
 
@@ -269,7 +269,7 @@ Compare the complete audit with the production dependency audit. Review the depe
 
 ### Browser testing
 
-After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test --test-concurrency=1 tests/browser/sda-9-members.cjs tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs tests/browser/sda-14-assignment.cjs tests/browser/sda-15-dashboard.cjs tests/browser/sda-16-repair-submission.cjs`. These regressions intercept API requests.
+After building, run `npm run start` from `frontend`. In a separate terminal, follow the [SDA-11 browser setup](docs/SDA-11.md#verification) to install Playwright Core outside the checkout and run `node --test --test-concurrency=1 tests/browser/sda-9-members.cjs tests/browser/sda-11-reload.cjs tests/browser/sda-12-approval.cjs tests/browser/sda-13-suggestions.cjs tests/browser/sda-14-assignment.cjs tests/browser/sda-15-dashboard.cjs tests/browser/sda-16-repair-submission.cjs tests/browser/sda-17-repair-review.cjs`. These regressions intercept API requests.
 
 For a full check with the local backend and isolated storage, sign in, refresh, create a project and area, save a draft with photographs, check private previews, edit and refresh again. Sign out and confirm a protected URL requires login.
 
@@ -471,6 +471,7 @@ The planned deployment uses Vercel for the frontend, Render for the API and Post
 - [SDA-14 — Contractor assignment](docs/SDA-14.md) covers permissions, handovers, UTC dates and assignment history.
 - [SDA-15 Contractor dashboard](docs/SDA-15.md) covers assignment filters, inspection evidence, access changes and history.
 - [SDA-16 Repair submissions](docs/SDA-16.md) covers contractor uploads, retries and engineer access to prior attempts.
+- [SDA-17 Engineer repair review](docs/SDA-17.md) covers verification, rejection, resubmission and closure.
 - [SDA-18 Defect history](docs/SDA-18.md) covers visibility, sequencing and repair integration.
 - [SDA-19 Individual reports](docs/SDA-19.md) includes a [synthetic sample PDF](docs/samples/SDA-19-sample-report.pdf).
 - [SDA-20 Lifecycle tests](docs/SDA-20.md) distinguishes live routes from seeded repair data.
