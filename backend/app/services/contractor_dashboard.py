@@ -103,6 +103,8 @@ def get_assigned_defect(
 
     return AssignedDefectDetail(
         **to_item(*row).model_dump(),
+        assignment_id=row[1].id,
+        contractor_id=user_id,
         history=[
             HistoryEntry(
                 sequence_no=event.sequence_no,

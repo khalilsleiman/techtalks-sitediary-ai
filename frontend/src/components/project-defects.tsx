@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import DefectApproval from "./defect-approval";
 import DefectAssignment, { canAssign, CurrentAssignment, useContractors } from "./defect-assignment";
 import InspectionPhotos from "./inspection-photos";
+import RepairAttempts from "./repair-attempts";
 import { useAuth } from "../contexts/auth-context";
 import { ApiError, apiRequest } from "../lib/api";
 import { getSiteAreas, type ProjectListItem, type SiteArea } from "../lib/projects";
@@ -322,6 +323,9 @@ export default function ProjectDefects({ project, areas, onAreasLoaded, membersR
                           const data = await loadLatestDefect(defect.id);
                           setNotice(`${data.reference_code} reloaded. Current status: ${data.status}.`);
                         }} />
+                    )}
+                    {expanded.has(defect.id) && ["Repair submitted", "Rejected", "Closed"].includes(defect.status) && (
+                      <RepairAttempts key={`repairs-${defect.id}-${defect.version}`} defectId={defect.id} reference={defect.reference_code} />
                     )}
                   </details>
                 </li>

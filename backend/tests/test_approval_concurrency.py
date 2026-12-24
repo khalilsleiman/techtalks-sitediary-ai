@@ -10,10 +10,12 @@ from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.models.defect import Defect
+from app.models.defect_assignment import DefectAssignment
 from app.models.defect_status_history import DefectStatusHistory
 from app.models.photo import Photo
 from app.models.project import Project
 from app.models.project_member import ProjectMember
+from app.models.repair_submission import RepairSubmission
 from app.models.request_receipt import RequestReceipt
 from app.models.site_area import SiteArea
 from app.models.user import User
@@ -79,6 +81,8 @@ def committed_draft(test_engine):
                 )
             )
             db.execute(delete(Photo).where(Photo.defect_id == defect_id))
+            for model in (RepairSubmission, DefectAssignment):
+                db.execute(delete(model).where(model.defect_id == defect_id))
             db.execute(delete(Defect).where(Defect.id == defect_id))
             db.execute(
                 delete(ProjectMember).where(ProjectMember.project_id == project_id)

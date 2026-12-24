@@ -41,4 +41,6 @@ class HistoryEntry(BaseModel):
 
 
 class AssignedDefectDetail(AssignedDefect):
+    assignment_id: UUID
+    contractor_id: UUID
     history: list[HistoryEntry]

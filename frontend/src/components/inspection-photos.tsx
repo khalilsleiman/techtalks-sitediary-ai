@@ -7,7 +7,7 @@ import { apiRequest, apiUrl } from "../lib/api";
 
 type Photo = { id: string; defect_id: string; uploaded_at: string };
 
-function PhotoPreview({ url, label }: { url: string; label: string }) {
+export function PhotoPreview({ url, label }: { url: string; label: string }) {
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
 

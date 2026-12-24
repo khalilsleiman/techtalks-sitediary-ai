@@ -39,7 +39,7 @@ test("assignment filters, retry, timeline and loss of access", async (t) => {
     if (path === "/me/assigned-defects/0") {
       detailCalls++;
       if (revoked) return reply({}, 404);
-      return reply({ ...records[0], history: [{
+      return reply({ ...records[0], contractor_id: "u", assignment_id: "a", version: 3, history: [{
         sequence_no: 5, previous_status: "Repair submitted", new_status: "Rejected",
         actor_name: "Engineer", changed_at: "2026-12-10T12:00:00Z", attempt_no: 1,
         rejection_reason: "Seal the gap",

@@ -44,6 +44,10 @@ class RepairSubmission(Base):
             "attempt_no > 0", name="ck_repair_submissions_attempt_positive"
         ),
         CheckConstraint(
+            "notes IS NULL OR length(notes) <= 4000",
+            name="ck_repair_submissions_notes_length",
+        ),
+        CheckConstraint(
             "decision IS NULL OR decision IN ('Rejected', 'Verified')",
             name="ck_repair_submissions_decision",
         ),
@@ -60,6 +64,7 @@ class RepairSubmission(Base):
     )
     assignment_id: Mapped[UUID]
     attempt_no: Mapped[int] = mapped_column(Integer)
+    notes: Mapped[str | None] = mapped_column(Text)
     submitted_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
