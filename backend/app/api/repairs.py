@@ -1,4 +1,4 @@
-﻿"""SDA-16 routes: submit repair evidence and view repair attempts."""
+"""SDA-16 routes: submit repair evidence and view repair attempts."""
 
 from contextlib import ExitStack
 from typing import Annotated
