@@ -325,7 +325,7 @@ export default function ProjectDefects({ project, areas, onAreasLoaded, membersR
                         }} />
                     )}
                     {expanded.has(defect.id) && ["Repair submitted", "Rejected", "Closed"].includes(defect.status) && (
-                      <RepairAttempts key={`repairs-${defect.id}-${defect.version}`} defectId={defect.id} reference={defect.reference_code} />
+                      <RepairAttempts key={`repairs-${defect.id}-${defect.version}`} defectId={defect.id} reference={defect.reference_code} canReview={writable} version={defect.version} onChanged={() => setRevision((value) => value + 1)} />
                     )}
                   </details>
                 </li>
