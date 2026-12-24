@@ -1,7 +1,8 @@
-from datetime import datetime
+﻿from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class RepairSubmissionResult(BaseModel):
@@ -23,6 +24,28 @@ class RepairAttempt(BaseModel):
     attempt_no: int
     submitted_at: datetime
     notes: str | None
+        rejection_reason: str | None
     decision: str | None
     reviewed_at: datetime | None
-    photo_ids: list[UUID]
+    photo_ids: list[UUID]    
+
+class RepairReviewRequest(BaseModel):
+    decision: Literal["Rejected", "Verified"]
+    rejection_reason: str | None = Field(default=None, max_length=2000)
+    expected_version: int = Field(gt=0)
+
+
+class RepairReviewResult(BaseModel):
+    submission_id: UUID
+    defect_id: UUID
+    attempt_no: int
+    decision: str
+    rejection_reason: str | None
+    reviewed_by: UUID
+    reviewed_at: datetime
+    status: str
+    version: int
+
+
+class RepairReviewResponse(BaseModel):
+    data: RepairReviewResult

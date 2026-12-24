@@ -1,4 +1,4 @@
-"""SDA-16 routes: submit repair evidence and view repair attempts."""
+﻿"""SDA-16 routes: submit repair evidence and view repair attempts."""
 
 from contextlib import ExitStack
 from typing import Annotated
@@ -22,7 +22,13 @@ from app.models.defect import Defect
 from app.models.photo import Photo
 from app.models.repair_submission import RepairSubmission
 from app.models.user import User
-from app.schemas.repair import RepairAttempt, RepairSubmissionResponse
+from app.schemas.repair import (
+    RepairAttempt,
+    RepairReviewRequest,
+    RepairReviewResponse,
+    RepairSubmissionResponse,
+)
+from app.services.repair_review import review_repair
 from app.services.defect_visibility import visible_defect
 from app.services.photo_storage import get_photo_storage
 from app.services.repair_submission import MAX_NOTES, submit_repair
@@ -124,6 +130,7 @@ def list_attempts(defect_id: UUID, db: Database, user: CurrentUser):
             attempt_no=a.attempt_no,
             submitted_at=a.submitted_at,
             notes=a.notes,
+                        rejection_reason=a.rejection_reason,
             decision=a.decision,
             reviewed_at=a.reviewed_at,
             photo_ids=by_attempt.get(a.id, []),
@@ -165,3 +172,15 @@ def view_repair_photo(
         },
         background=BackgroundTask(body.close),
     )
+
+
+@router.put("/{defect_id}/repair-submissions/{submission_id}/review")
+def review(
+    defect_id: UUID,
+    submission_id: UUID,
+    data: RepairReviewRequest,
+    db: Database,
+    user: WriteUser,
+    key: Annotated[UUID, Header(alias="Idempotency-Key")],
+) -> RepairReviewResponse:
+    return review_repair(db, defect_id, submission_id, user.id, key, data)
