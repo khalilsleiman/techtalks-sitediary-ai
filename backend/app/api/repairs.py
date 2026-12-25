@@ -8,12 +8,12 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
 
-from app.api.defect_uploads import DraftWrite, parse_form, read_form
+from app.api.defect_uploads import DraftWrite, draft_request_docs, parse_form, read_form
 from app.core.database import get_db
 from app.core.dependencies import get_current_user, get_current_user_for_write
 from app.core.permissions import require_project_contractor
@@ -24,6 +24,7 @@ from app.models.repair_submission import RepairSubmission
 from app.models.user import User
 from app.schemas.repair import (
     RepairAttempt,
+    RepairForm,
     RepairReviewRequest,
     RepairReviewResponse,
     RepairSubmissionResponse,
@@ -31,7 +32,7 @@ from app.schemas.repair import (
 from app.services.defect_visibility import visible_defect
 from app.services.photo_storage import get_photo_storage
 from app.services.repair_review import review_repair
-from app.services.repair_submission import MAX_NOTES, submit_repair
+from app.services.repair_submission import submit_repair
 
 
 def prevent_caching(response: Response) -> None:
@@ -44,11 +45,6 @@ router = APIRouter(
 Database = Annotated[Session, Depends(get_db)]
 CurrentUser = Annotated[User, Depends(get_current_user)]
 WriteUser = Annotated[User, Depends(get_current_user_for_write)]
-
-
-class RepairForm(BaseModel):
-    expected_version: int = Field(gt=0)
-    notes: str | None = Field(default=None, max_length=MAX_NOTES)
 
 
 def require_visible(db: Session, defect_id: UUID, user_id: UUID) -> Defect:
@@ -89,7 +85,11 @@ async def repair_body(request: Request, defect_id: UUID, user: WriteUser, db: Da
         yield result
 
 
-@router.post("/{defect_id}/repair-submissions", status_code=201)
+@router.post(
+    "/{defect_id}/repair-submissions",
+    status_code=201,
+    openapi_extra=draft_request_docs(RepairForm),
+)
 def submit(
     defect_id: UUID,
     db: Database,

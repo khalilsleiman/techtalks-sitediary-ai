@@ -93,6 +93,7 @@ def repair_attempts(db: Session, defect_id: UUID) -> list[RepairAttempt]:
             submitted_at=attempt.submitted_at,
             decision=attempt.decision,
             rejection_reason=attempt.rejection_reason,
+            notes=attempt.notes,
             reviewed_by=user_name(db, attempt.reviewed_by),
             reviewed_at=attempt.reviewed_at,
             photos=report_photos(

@@ -102,9 +102,9 @@ export default function DashboardPage() {
             </h2>
 
             <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-slate-500">
-              Access your construction projects, organize
-              site areas, and prepare your workspace for
-              defect inspections.
+              Open a project to view defects and repair evidence.
+              Engineers can review repairs and download PDF reports.
+              Contractors can submit repairs from My assignments.
             </p>
 
             <Link

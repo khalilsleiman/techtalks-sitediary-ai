@@ -193,3 +193,25 @@ def test_missing_or_corrupt_evidence(report, photo_store):
             build_defect_pdf(incomplete, photo_store.__getitem__)
     with pytest.raises(PhotoUnavailableError):
         build_defect_pdf(report, lambda key: b"not an image")
+
+
+def test_repair_notes_stay_with_their_attempt(report, photo_store):
+    from dataclasses import replace
+
+    first, second = report.attempts
+    attempts = [
+        replace(first, notes="Sealed <edge> & inspected"),
+        replace(second, notes="Finish " * 570 + "complete"),
+    ]
+    text, count = _read(
+        build_defect_pdf(replace(report, attempts=attempts), photo_store.__getitem__)
+    )
+    assert count == 3
+    assert (
+        text.index("Attempt 1")
+        < text.index("Sealed <edge> & inspected")
+        < text.index("Attempt 2")
+    )
+    assert (
+        text.index("Attempt 2") < text.index("complete") < text.index("Status history")
+    )

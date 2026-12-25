@@ -20,6 +20,7 @@ from app.core.permissions import require_project_engineer
 from app.core.rate_limiter import upload_rate_limiter
 from app.models.user import User
 from app.schemas.defect import DefectCreate, DefectEdit
+from app.schemas.repair import RepairForm
 from app.services.inspection_images import (
     MAX_FILE_BYTES,
     MAX_FILES,
@@ -34,7 +35,7 @@ DraftSchema = type[DefectCreate] | type[DefectEdit]
 
 @dataclass
 class DraftWrite:
-    data: DefectCreate | DefectEdit
+    data: DefectCreate | DefectEdit | RepairForm
     photos: list[InspectionImage]
 
 
@@ -102,7 +103,9 @@ async def read_form(request: Request) -> FormData:
         ) from None
 
 
-def parse_form(form: FormData, schema: DraftSchema, opened: ExitStack) -> DraftWrite:
+def parse_form(
+    form: FormData, schema: DraftSchema | type[RepairForm], opened: ExitStack
+) -> DraftWrite:
     files = []
     fields = {}
     for name, value in form.multi_items():
@@ -173,7 +176,7 @@ def draft_body(schema: DraftSchema):
     return parse
 
 
-def draft_request_docs(schema: DraftSchema) -> dict:
+def draft_request_docs(schema: DraftSchema | type[RepairForm]) -> dict:
     json_schema = schema.model_json_schema()
     form_schema = {
         **json_schema,
@@ -186,7 +189,7 @@ def draft_request_docs(schema: DraftSchema) -> dict:
             },
         },
     }
-    if schema is DefectCreate:
+    if schema in (DefectCreate, RepairForm):
         form_schema["required"] = [*json_schema["required"], "photos"]
         form_schema["properties"]["photos"]["minItems"] = 1
     content = {"multipart/form-data": {"schema": form_schema}}
