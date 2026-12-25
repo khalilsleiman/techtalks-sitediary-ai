@@ -18,6 +18,7 @@ from app.models.user import User
 from app.services.audit import record_transition
 from app.services.workflow import DefectStatus, ProjectRole
 from tests.test_contractor_dashboard import add_member
+from app.core.config import get_settings
 
 EXPECTED_STATUSES = [
     "Draft",
@@ -361,3 +362,65 @@ def test_repair_reason_constraints(assigned, db_session):
                 )
             )
             db_session.flush()
+
+
+
+@pytest.fixture(autouse=True)
+def ai_disabled(monkeypatch):
+    """Every test in this file runs with AI unavailable (no API key), which
+    proves the manual workflow does not depend on AI."""
+    monkeypatch.setattr(get_settings(), "openai_api_key", "")
+
+
+def test_contractor_cannot_approve_or_reject(client, assigned, test_user, register_draft):
+    project, path, (crew, _), engineer = assigned
+    repairs = path + "/repair-submissions"
+
+    def history(defect_path):
+        login(client, engineer.email, test_user["password"])
+        return client.get(defect_path + "/history").json()
+
+    # A contractor cannot approve a draft.
+    token = login(client, engineer.email, test_user["password"])
+    area_id = client.get(project + "/areas").json()[0]["id"]
+    draft = register_draft(
+        project + "/defects",
+        {"area_id": area_id, "description": "Loose skirting board in the hallway."},
+        headers(token),
+    )
+    assert draft.status_code == 201, draft.text
+    draft_path = "/defects/" + draft.json()["id"]
+
+    token = login(client, crew.email, test_user["password"])
+    approval = client.post(
+        draft_path + "/approval",
+        headers=headers(token),
+        json={"expected_version": 1, "description": "Approved by a contractor"},
+    )
+    assert approval.status_code in (403, 404)
+    assert [e["new_status"] for e in history(draft_path)] == ["Draft"]
+
+    # A contractor cannot reject their own repair.
+    token = login(client, crew.email, test_user["password"])
+    image = BytesIO()
+    Image.new("RGB", (12, 12), "orange").save(image, format="PNG")
+    submitted = client.post(
+        repairs,
+        headers=headers(token),
+        data={"expected_version": "3", "notes": "patched"},
+        files={"photos": ("repair.png", image.getvalue(), "image/png")},
+    )
+    assert submitted.status_code == 201, submitted.text
+    review = f"{repairs}/{submitted.json()['data']['submission_id']}/review"
+
+    rejection = client.put(
+        review,
+        headers=headers(token),
+        json={
+            "decision": "Rejected",
+            "expected_version": 4,
+            "rejection_reason": "Rejected by a contractor",
+        },
+    )
+    assert rejection.status_code == 403
+    assert [e["new_status"] for e in history(path)] == EXPECTED_STATUSES[:4]
