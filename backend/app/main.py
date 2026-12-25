@@ -1,5 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.assignments import router as assignments_router
 from app.api.auth import router as auth_router
@@ -19,6 +21,23 @@ app = FastAPI(
     title="SiteDiary AI API",
     version="0.1.0",
 )
+
+
+class NoStoreMiddleware:
+    """Cover errors and other responses without buffering uploads or downloads."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def send_response(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("Cache-Control", "no-store")
+            await send(message)
+
+        await self.app(scope, receive, send_response)
+
 
 # CORS configuration
 app.add_middleware(
@@ -43,6 +62,9 @@ app.add_middleware(
         "X-CSRF-Token",
     ],
 )
+
+# External rewrites can pass upstream headers through unchanged.
+app.add_middleware(NoStoreMiddleware)
 
 # API routers
 app.include_router(auth_router)

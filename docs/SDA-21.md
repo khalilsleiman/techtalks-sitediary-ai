@@ -78,9 +78,47 @@ No backend dotenv file, frontend local dotenv file or matching application setti
 
 Only the API origin belongs in the browser bundle. Supply backend secrets through the host's secret manager. Keep credentials, cookies, CSRF values, evidence, connection strings and uploaded bodies out of logs. Use separate secrets, database and bucket per environment. Plan session invalidation when rotating the CSRF derivation secret.
 
+## Temporary staging without a custom domain
+
+Use a stable Vercel staging hostname. The browser calls its own origin for both pages and API requests. The [Next.js configuration](../frontend/next.config.ts) declares one [external rewrite](https://vercel.com/docs/routing/rewrites) for Vercel. No API route, middleware function or upload parser runs on the frontend.
+
+| Setting | Staging configuration |
+| --- | --- |
+| Vercel project | Next.js with root `frontend`. Scope these build settings to the trusted staging branch. |
+| `NEXT_PUBLIC_API_URL` | `/api` |
+| `RENDER_API_URL` | Replace `YOUR_RENDER_API_URL` with the canonical Render HTTPS origin, such as `https://your-service.onrender.com`. No credentials, path, query or fragment. Never point this at Vercel. |
+| Render `FRONTEND_ORIGIN` | The exact HTTPS Vercel staging origin, without `/api`. No wildcard credentialed CORS. |
+| Render `COOKIE_SECURE` | `true`. Keep existing backend secrets and private storage settings on Render only. |
+
+When authorized, release the FastAPI cache fallback on Render and rebuild Vercel with both settings. The upstream is build configuration and may appear in routing metadata. Never put tokens in it. Only use a trusted staging deployment with synthetic data. A rewrite does not make the Render URL private or authorize the caller. CORS does not restrict server-to-server requests. Keep session, CSRF, membership and role checks on FastAPI. Confirm the Vercel and Render forwarding chain before enabling proxy trust or relying on per-IP login limits.
+
+The [API client](../frontend/src/lib/api.ts) already joins a relative base to unprefixed endpoints. For example, `/api/auth/me` reaches `/auth/me` and `/api/defects/d/photos/p?retry=1` reaches `/defects/d/photos/p?retry=1`. Pages such as `/projects` stay on Next.js. Keep the upstream at the domain root. Use exact FastAPI paths to avoid slash redirects. A rewrite leaves the browser URL intact. An upstream redirect can send a client outside the proxy or to a frontend page. Treat any unexpected 3xx or Render `Location` on an API call as a failed staging check.
+
+The browser associates the host-only, HttpOnly, Secure, SameSite=Lax session cookie with the Vercel hostname. Its existing path is `/`, so requests to that host can carry it outside the API path too. Keep logs redacted, avoid unrelated proxies on this host and sign in again after changing hosts. Preserve credentialed requests, the CSRF response header on login and restoration, the CSRF write header, request IDs and idempotency keys. Private previews use credentialed, unoptimized images. PDF downloads use the same API helper and a local blob URL.
+
+### Limits and hosted verification
+
+- [Vercel Function limits](https://vercel.com/docs/functions/limitations) describe function invocations. The direct external rewrite avoids that function hop. No guaranteed external rewrite upload ceiling was established from the [routing documentation](https://vercel.com/docs/routing/rewrites). FastAPI accepts up to five JPEG or PNG files of 10 MiB each, with a total multipart cap of 50 MiB plus 128 KiB. Verify the full path before relying on this maximum.
+- Vercel documents a [120-second external origin response timeout](https://vercel.com/docs/errors/router_external_target_error). Test slow uploads, cold starts and PDF generation. On an uncertain write, reload current state and reuse the original idempotency key only for an identical retry.
+- Vercel can cache upstream responses based on their headers. The route requests browser and CDN `no-store`. Local Next.js did not consistently apply route headers to external responses, so FastAPI also supplies `Cache-Control: no-store` when absent, including handled errors. Do not enable a cache override for this route.
+
+Before accepting staging, use separate browser profiles and synthetic evidence.
+
+1. Inspect `/api/health`, login, refresh and logout. Confirm the browser stays on Vercel, the upstream sees one stripped prefix, queries survive and UI routes still load. Check cookie attributes, CSRF header exposure, logout expiration and a subsequent 401.
+2. Confirm a write without CSRF is denied. Check request IDs, identical retries and contractor access denials. Confirm no sensitive response is a CDN cache hit, including errors. Switch users and check that previous private content cannot be retrieved.
+3. Register and approve a defect, assign a contractor, submit, reject, resubmit and verify. Inspect multipart boundaries, original and repair previews, seven events and both attempts. Check download status, PDF media type, attachment disposition and embedded images. Verify private R2 access and denial independently.
+4. Test a small file, a file above 4.5 MB, a near-limit batch and an oversized rejection. Record 413s, redirects, timeouts and the rejecting hop without logging cookies or bodies. Stop promotion on truncation, unexpected redirects, missing headers or cross-user data.
+5. To revert, restore the previous compatible build and origin settings. For local use set `NEXT_PUBLIC_API_URL=http://localhost:8000` and omit `RENDER_API_URL`. A direct URL disables the rewrite. For hosted direct access use the sibling-domain design below. Rebuild after changing either URL.
+
+### Local proxy evidence
+
+Run `node --test tests/staging-proxy.mjs` from `frontend` on Node 24. Three routing tests passed. Lint, type generation, TypeScript and production builds passed for both URL modes. All 12 intercepted Chrome regressions passed in direct mode. The backend suite passed 349 tests with one TestClient warning.
+
+For a local proxy build, set `NEXT_PUBLIC_API_URL=/api` and `RENDER_API_URL=http://127.0.0.1:8000` with FastAPI on that port. Loopback HTTP is for local checks only. An Edge walkthrough used a separate loopback port, real FastAPI and PostgreSQL, synthetic accounts and in-memory storage. All 83 observed API responses carried `no-store`. The two-role workflow completed with secure cookies, no redirects or doubled prefixes, a 6,730,780-byte inspection PNG, seven events and an 8,409,262-byte three-page PDF with three images. Contractor PDF access and a missing-CSRF write returned 403. These results cover local routing. Hosted Vercel, Render and live R2 remain unverified.
+
 ## Deployment blockers and architecture
 
-**Use HTTPS sibling domains under one controlled registrable domain.** Serve Next.js on Vercel at `app.example.com` and FastAPI on Render at `api.example.com`. Have the browser call FastAPI directly. Keep PostgreSQL on Render's private network in the API region and let only the backend use R2. These hostnames are illustrative.
+**For direct production access, use HTTPS sibling domains under one controlled registrable domain.** Serve Next.js on Vercel at `app.example.com` and FastAPI on Render at `api.example.com`. Have the browser call FastAPI directly. Keep PostgreSQL on Render's private network in the API region and let only the backend use R2. These hostnames are illustrative.
 
 - **Browser boundary.** The provider defaults on unrelated sites would make API fetches cross-site. The current host-only `SameSite=Lax` cookie does not accompany cross-site fetches. Even `SameSite=None; Secure` depends on browser third-party cookie policy. Keep Lax, HttpOnly, Secure and the host-only cookie on sibling HTTPS domains. They are same-site but cross-origin. Keep exact credentialed CORS, the exposed CSRF response header, token checks and request IDs. A wildcard or an arbitrary preview URL must not receive authenticated access. See [MDN cookies](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) and [credentialed CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS).
 - **Ingress and throttling.** Login counts every attempt against five per normalized account and twenty per client IP per minute in each API process. The app uses `request.client.host`. Without verified proxy handling, many users may share a proxy identity. Trusting arbitrary forwarded values makes the limit unreliable. Confirm Render's actual ingress peers and header handling before enabling [Uvicorn proxy trust](https://uvicorn.dev/settings/). Never use wildcard trust. Verify with two independent clients in staging. If the chain cannot be established, require trusted edge enforcement before release. Counters reset on restart and are separate per worker or replica. Use shared throttling before scaling, including upload and AI limits.

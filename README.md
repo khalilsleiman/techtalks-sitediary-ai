@@ -462,7 +462,11 @@ Never upload confidential construction information or personal data to external 
 
 ## 15. Deployment
 
+**Temporary staging without a custom domain.** On Vercel set `NEXT_PUBLIC_API_URL=/api` and `RENDER_API_URL` to the Render HTTPS origin. On Render set `FRONTEND_ORIGIN` to the exact Vercel staging origin and `COOKIE_SECURE=true`. Follow the [rewrite setup and hosted checks](docs/SDA-21.md#temporary-staging-without-a-custom-domain). Local development keeps the direct URL in section 6.
+
 Phase 2 integrated SDA-20 and verified the complete API lifecycle locally with AI disabled and an in-memory storage bucket. See the [SDA-21 readiness report and deployment sequence](docs/SDA-21.md) for results, missing settings, CI coverage, limitations and staging checks. Hosted deployment and live R2 verification remain open.
+
+For a direct browser connection in production, follow these steps.
 
 1. Use two HTTPS subdomains under the same controlled domain for Vercel and Render. Separate provider domains can prevent the current [SameSite=Lax session cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) from accompanying browser requests. Keep `COOKIE_SECURE=true`, one exact `FRONTEND_ORIGIN`, credentialed CORS and CSRF checks.
 2. Configure Render PostgreSQL and private R2 on the backend only. From `backend`, install runtime requirements, run Alembic once per release and verify the current head. Start Uvicorn on `0.0.0.0` and the assigned port. Verify the trusted proxy chain before relying on client IP limits. Never trust arbitrary forwarding headers.
