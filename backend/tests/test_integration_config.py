@@ -89,3 +89,12 @@ def test_repair_upload_contract():
     photos = schema["properties"]["photos"]
     assert photos["items"]["format"] == "binary"
     assert (photos["minItems"], photos["maxItems"]) == (1, 5)
+
+
+@pytest.mark.parametrize(
+    ("path", "status"), [("/health", 200), ("/auth/me", 401), ("/missing", 404)]
+)
+def test_proxy_cache_policy(client, path, status):
+    response = client.get(path)
+    assert response.status_code == status
+    assert "no-store" in response.headers["cache-control"]
