@@ -462,7 +462,7 @@ Never upload confidential construction information or personal data to external 
 
 ## 15. Deployment
 
-Phase 1 verified the integrated application locally. See the [SDA-21 readiness report and deployment sequence](docs/SDA-21.md) for results, missing settings, CI coverage, limitations and staging checks. Hosted deployment and live R2 verification remain open.
+Phase 2 integrated SDA-20 and verified the complete API lifecycle locally with AI disabled and an in-memory storage bucket. See the [SDA-21 readiness report and deployment sequence](docs/SDA-21.md) for results, missing settings, CI coverage, limitations and staging checks. Hosted deployment and live R2 verification remain open.
 
 1. Use two HTTPS subdomains under the same controlled domain for Vercel and Render. Separate provider domains can prevent the current [SameSite=Lax session cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie) from accompanying browser requests. Keep `COOKIE_SECURE=true`, one exact `FRONTEND_ORIGIN`, credentialed CORS and CSRF checks.
 2. Configure Render PostgreSQL and private R2 on the backend only. From `backend`, install runtime requirements, run Alembic once per release and verify the current head. Start Uvicorn on `0.0.0.0` and the assigned port. Verify the trusted proxy chain before relying on client IP limits. Never trust arbitrary forwarding headers.
@@ -481,7 +481,7 @@ Phase 1 verified the integrated application locally. See the [SDA-21 readiness r
 - [SDA-17 Engineer repair review](docs/SDA-17.md) covers verification, rejection, resubmission and closure.
 - [SDA-18 Defect history](docs/SDA-18.md) covers visibility, sequencing and repair integration.
 - [SDA-19 Individual reports](docs/SDA-19.md) includes a [synthetic sample PDF](docs/samples/SDA-19-sample-report.pdf).
-- [SDA-20 Lifecycle tests](docs/SDA-20.md) distinguishes live routes from seeded repair data.
+- [SDA-20 Lifecycle tests](docs/SDA-20.md) cover the full API workflow, contractor permission denials and seeded history scenarios. Run `python -m pytest -v tests/test_e2e_lifecycle.py` from `backend` using the isolated test database in section 9.
 - [SDA-21 Integration and deployment](docs/SDA-21.md) records local readiness and remaining release steps.
 - [Feature ownership](docs/FEATURE_OWNERSHIP.md) records responsibilities agreed at sprint planning.
 - The Product Requirements Document (PRD) and Technical Design Document (TDD) in Notion define scope, acceptance criteria, architecture, interfaces and security decisions. Record major changes there before integration.

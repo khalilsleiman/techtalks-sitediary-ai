@@ -1,8 +1,8 @@
 # SDA-21 | Integration and local readiness
 
-**Phase 1 verdict — ready for local review. Hosted deployment remains unverified.** The browser workflow reached Closed without an OpenAI key. The live application used an in-memory substitute for the private bucket. Real R2 access, hosted cookie behavior, proxy identity and the release process still need staging verification.
+**Phase 2 integrates SDA-20. Hosted deployment remains unverified.** The browser workflow reached Closed without an OpenAI key. The live application used an in-memory substitute for the private bucket. Real R2 access, hosted cookie behavior, proxy identity and the release process still need staging verification.
 
-Reviewed [SDA-21](https://khalilsleiman130.atlassian.net/browse/SDA-21) on 24 December 2026. The clean branch `feature/SDA-21-integration-deployment` and fetched `origin/dev` both started at `e6538ff`, including SDA-16 and SDA-17. Phase 1 was local only. This follow-up prepares CI and deployment instructions on the same base. No hosting resources were provisioned.
+Reviewed [SDA-21](https://khalilsleiman130.atlassian.net/browse/SDA-21) on 24 December 2026. The clean branch `feature/SDA-21-integration-deployment` and fetched `origin/dev` both started at `e6538ff`, including SDA-16 and SDA-17. On 25 December 2026, merge `a329d02` integrated [PR #19](https://github.com/khalilsleiman/techtalks-sitediary-ai/pull/19) from `origin/dev` at `ed56172` without conflicts. No hosting resources were provisioned.
 
 ## Integration map
 
@@ -26,9 +26,19 @@ Reviewed [SDA-21](https://khalilsleiman130.atlassian.net/browse/SDA-21) on 24 De
 | FastAPI accepted repair multipart uploads but its OpenAPI operation had no request body. | Shared the upload contract via [defect_uploads.py](../backend/app/api/defect_uploads.py), [repairs.py](../backend/app/api/repairs.py), [repair schema](../backend/app/schemas/repair.py) and [submission service](../backend/app/services/repair_submission.py). The schema now includes required photos, version, optional notes and count limits. |
 | Contractor notes were stored and visible in the browser but missing from exported reports. | [Report data](../backend/app/services/report_service.py) and [PDF rendering](../backend/app/services/pdf_report.py) now include escaped notes within each attempt. Existing attempts with no notes remain supported. |
 | The sidebar marked available features as coming soon. | Removed obsolete placeholders from [workspace navigation](../frontend/src/components/workspace-layout.tsx) and described the working entry points on the [dashboard](../frontend/src/app/dashboard/page.tsx). |
-| Integration checks and documentation | Added [configuration and API checks](../backend/tests/test_integration_config.py), extended [PDF tests](../backend/tests/test_pdf_report.py) and updated the [README](../README.md) and this guide. No changes to Karim's [SDA-20](SDA-20.md) lifecycle suite. |
+| Integration checks and documentation | Added [configuration and API checks](../backend/tests/test_integration_config.py), extended [PDF tests](../backend/tests/test_pdf_report.py) and updated the [README](../README.md) and this guide. Ruff sorted one import and normalized formatting in the [SDA-20](SDA-20.md) suite. An AST comparison confirmed identical imports and test bodies after accounting for import order. |
 
-## Local verification
+## Phase 2 regression verification
+
+A fresh loopback PostgreSQL 17 cluster ran all 16 migrations on an empty `sitediary_test` database. Alembic reported one head, `9b1e2c3d4f50`. The current revision matched and the schema check found no pending operations. The existing SQLAlchemy reflection warning remained.
+
+The explicit `python -m pytest -v tests/test_e2e_lifecycle.py` run passed all six cases with one TestClient deprecation warning. The module disables AI for every case. The complete API scenario uses authenticated requests and real database writes with an in-memory bucket. It checks seven ordered audit events from Draft through Approved, Assigned, Repair submitted, Rejected, Repair submitted and Closed. Both attempts remain available, the original photograph is unchanged and the parsed PDF contains three images, both attempt labels, the rejection reason and final decision. Contractor approval and review attempts were denied.
+
+The full backend run passed 346 tests with no skips and one Starlette TestClient deprecation warning. The six lifecycle cases are included in that total. A clean `npm ci`, ESLint, Next.js type generation, TypeScript and production build passed. All 12 existing Chrome regressions passed against the production build with intercepted API requests. Both npm audits reported zero vulnerabilities.
+
+Ruff lint passed and all eleven Python files changed against dev passed formatting. The four unrelated formatting differences listed below remain.
+
+## Phase 1 local verification
 
 Used Python 3.12.16, PostgreSQL 17, Node 24.21.0, npm 11.19.0, the existing development dependencies and the production Next.js build. A fresh loopback-only PostgreSQL cluster separated the test suite, UI exercise and account setup check. The temporary Next.js, FastAPI and PostgreSQL services were stopped. No existing development database was used.
 
@@ -85,7 +95,7 @@ Only the API origin belongs in the browser bundle. Supply backend secrets throug
 
 Both workflows run on pull requests including drafts targeting dev and on pushes to dev and main. They use read-only repository access and require no hosted application secrets. Confirm required checks in branch protection separately. Review dependency pinning, secret scanning and the existing ESLint 9 deprecation before release.
 
-After Karim's SDA-20 merges, synchronize the feature branch with dev, inspect workflow changes and rerun both jobs including the updated lifecycle suite. Preserve any separate live test prerequisites and verify that each test runs against its intended services.
+The full pytest job discovers all six [lifecycle cases](../backend/tests/test_e2e_lifecycle.py). Run that module separately for focused diagnosis. Its API scenario complements the intercepted Chrome tests.
 
 ## Example staging settings
 
@@ -126,7 +136,7 @@ Confirm runtime availability before using this example. Supply the private Postg
 | Private photograph storage | Integrated and exercised through the in-memory bucket. Real R2 permissions, privacy, retention and recovery remain unverified. |
 | Secure environment and excluded secrets | Local ignore rules and startup validation checked. Hosted secret configuration, log review and rotation remain open. |
 | Deployability on the selected platforms | Local production build passed. Hosting, DNS, HTTPS, proxy behavior, database connectivity and release rehearsal remain open. |
-| Automated pull-request checks | Both workflows configured. Check the latest PR run before review and rerun after SDA-20. |
+| Automated pull-request checks | Both workflows include the integrated branch. Verify the latest [PR #18 checks](https://github.com/khalilsleiman/techtalks-sitediary-ai/pull/18/checks) before promotion. |
 | README setup, deployment and limitations | Updated locally. Record real staging outcomes and approved operational decisions after deployment. |
 
 ## Deployment sequence for a later authorized phase

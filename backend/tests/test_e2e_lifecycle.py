@@ -10,6 +10,7 @@ from pypdf import PdfReader
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.core.config import get_settings
 from app.models.defect import Defect
 from app.models.defect_assignment import DefectAssignment
 from app.models.photo import Photo
@@ -18,7 +19,6 @@ from app.models.user import User
 from app.services.audit import record_transition
 from app.services.workflow import DefectStatus, ProjectRole
 from tests.test_contractor_dashboard import add_member
-from app.core.config import get_settings
 
 EXPECTED_STATUSES = [
     "Draft",
@@ -364,7 +364,6 @@ def test_repair_reason_constraints(assigned, db_session):
             db_session.flush()
 
 
-
 @pytest.fixture(autouse=True)
 def ai_disabled(monkeypatch):
     """Every test in this file runs with AI unavailable (no API key), which
@@ -372,7 +371,9 @@ def ai_disabled(monkeypatch):
     monkeypatch.setattr(get_settings(), "openai_api_key", "")
 
 
-def test_contractor_cannot_approve_or_reject(client, assigned, test_user, register_draft):
+def test_contractor_cannot_approve_or_reject(
+    client, assigned, test_user, register_draft
+):
     project, path, (crew, _), engineer = assigned
     repairs = path + "/repair-submissions"
 
